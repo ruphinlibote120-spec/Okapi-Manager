@@ -89,6 +89,10 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Carte « À surveiller » : proclamateurs proches de l'inactivité.",
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
+    ),
+    6 to listOf(
+        "PDF S-1, S-10, S-88 et S-21 refaits comme les formulaires officiels : bandeau bleu avec le code du formulaire, cases, tableaux et pied de page numéroté.",
+        "S-61 : rappel de l'offrande mensuelle de 20 000 FC sous la question sur l'offrande."
     )
 )
 
@@ -994,7 +998,8 @@ class MainActivity : AppCompatActivity() {
         val pid = p.str("id")
         val book = Book(db)
         val b = PdfBuilder()
-        b.title("ACTIVITÉ DU PROCLAMATEUR (DOSSIER DE L'ASSEMBLÉE)")
+        b.footer = "Assemblée ${s.assembleeNom}"
+        b.header("S-21", "ACTIVITÉ DU PROCLAMATEUR", "Dossier de l'assemblée")
         b.line("Nom", nomComplet(p))
         b.line("Date de naissance", p.str("date_naissance").ifBlank { "—" })
         b.line("Sexe", Labels.sexes[p.str("sexe")] ?: "—")
