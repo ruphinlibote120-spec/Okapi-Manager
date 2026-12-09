@@ -71,6 +71,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules).",
         "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement.",
         "Liste des proclamateurs : choix de la présentation (ordre alphabétique avec lettres, par prénom, par groupe, par fonction, ancienneté de baptême, âge).",
+        "Fiche du proclamateur plus courte : champs côte à côte, sections repliables, bouton Enregistrer en haut de l'écran (aussi pour les rapports).",
         "Sexe attribué à chaque proclamateur ; ancien et assistant réservés aux frères ; filtres Hommes et Femmes.",
         "Visite du responsable de circonscription : on choisit une semaine entière, du mardi au dimanche.",
         "Nouvelle icône de l'application (KGN, Mangobo Okapi, 56 176)."
@@ -91,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var content: LinearLayout
     internal lateinit var header: LinearLayout
     internal lateinit var subView: TextView
+    internal lateinit var actionView: TextView
     internal lateinit var nav: LinearLayout
     internal val navIcons = ArrayList<NavIcon>()
     internal val navLabels = ArrayList<TextView>()
@@ -147,6 +149,12 @@ class MainActivity : AppCompatActivity() {
         }
         header.addView(backView, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(10) })
         header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actionView = TextView(this).apply {
+            textSize = 14f; gravity = Gravity.CENTER; setTextColor(Ui.G); visibility = View.GONE
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+            background = bg(Color.WHITE, 20); setPadding(dp(16), 0, dp(16), 0)
+        }
+        header.addView(actionView, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(6) })
         header.addView(syncView, LinearLayout.LayoutParams(dp(40), dp(40)))
         scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         content = LinearLayout(this).apply {
@@ -235,10 +243,11 @@ class MainActivity : AppCompatActivity() {
         backAction = back
         again = refresh
         content.removeAllViews()
+        actionView.visibility = View.GONE
         build(content)
         scroll.scrollTo(0, 0)
         val ready = s.loggedIn() && s.assembleeId.isNotEmpty()
-        syncView.visibility = if (ready) View.VISIBLE else View.GONE
+        if (actionView.visibility != View.VISIBLE) syncView.visibility = if (ready) View.VISIBLE else View.GONE
         header.visibility = if (back == null && !s.loggedIn()) View.GONE else View.VISIBLE
         subView.text = if (back == null && ready) s.assembleeNom else ""
         subView.visibility = if (subView.text.isEmpty()) View.GONE else View.VISIBLE
@@ -322,7 +331,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun dateField(p: LinearLayout, hint: String, value: String): EditText {
-        val et = field(p, "$hint (appui long : effacer)", value, InputType.TYPE_NULL)
+        val et = field(p, hint, value, InputType.TYPE_NULL)
         et.isFocusable = false
         et.isClickable = true
         et.setOnClickListener {
@@ -739,18 +748,35 @@ class MainActivity : AppCompatActivity() {
             put("deleted_at", JSONObject.NULL)
         }
         val ro = !s.canWrite()
-        screen(if (existing == null) "Nouveau proclamateur" else "Fiche", { listScreen() }) { c ->
-            val nom = field(c, "Nom *", o.str("nom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
-            val postnom = field(c, "Postnom", o.str("postnom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
-            val prenom = field(c, "Prénom", o.str("prenom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        screen(if (existing == null) "Nouveau proclamateur" else nomComplet(o), { listScreen() }) { c ->
+            // --- identité
+            val nom = field(c, "Nom *", o.str("nom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val (cl, cr) = colonnes(c)
+            val postnom = field(cl, "Postnom", o.str("postnom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val prenom = field(cr, "Prénom", o.str("prenom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+            val (sl, sr) = colonnes(c)
             val sexeKeys = Labels.sexes.keys.toList()
-            val sexe = spinner(c, "Sexe", Labels.sexes.values.toList(), sexeKeys.indexOf(o.str("sexe")).coerceAtLeast(0))
-            val naiss = dateField(c, "Date de naissance", o.str("date_naissance"))
-            val bapt = dateField(c, "Date de baptême", o.str("date_bapteme"))
-            val esKeys = Labels.esperances.keys.toList()
-            val esp = spinner(c, "Autre brebis ou oint", Labels.esperances.values.toList(), esKeys.indexOf(o.str("esperance")).coerceAtLeast(0))
+            val sexe = spinner(sl, "Sexe", Labels.sexes.values.toList(), sexeKeys.indexOf(o.str("sexe")).coerceAtLeast(0))
+            val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
+            val gIds = listOf("") + groupes.map { it.str("id") }
+            val groupe = spinner(sr, "Groupe", listOf("Aucun") + groupes.map { groupName(it.str("id")) },
+                gIds.indexOf(o.str("groupe_id")).coerceAtLeast(0))
+
+            // --- service
             val prKeys = Labels.privileges.keys.toList()
-            val priv = spinner(c, "Ancien ou assistant (frères seulement)", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
+            val seKeys = Labels.services.keys.toList()
+            val bodyS = section(c, "Service et baptême", resumeService(o), true)
+            val (pl, pr) = colonnes(bodyS)
+            val priv = spinner(pl, "Ancien / assistant", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
+            val serv = spinner(pr, "Pionnier / missionnaire", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
+            val (dl, dr) = colonnes(bodyS)
+            val bapt = dateField(dl, "Baptême", o.str("date_bapteme"))
+            val naiss = dateField(dr, "Naissance", o.str("date_naissance"))
+            val esKeys = Labels.esperances.keys.toList()
+            val stKeys = Labels.statuts.keys.toList()
+            val (el, er) = colonnes(bodyS)
+            val esp = spinner(el, "Espérance", Labels.esperances.values.toList(), esKeys.indexOf(o.str("esperance")).coerceAtLeast(0))
+            val statut = spinner(er, "Situation", Labels.statuts.values.toList(), stKeys.indexOf(o.str("statut")).coerceAtLeast(0))
             fun appliquerSexe() {
                 if (sexeKeys[sexe.selectedItemPosition] == "F") { priv.setSelection(0); priv.isEnabled = false } else priv.isEnabled = !ro
             }
@@ -759,37 +785,35 @@ class MainActivity : AppCompatActivity() {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { appliquerSexe() }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
-            val seKeys = Labels.services.keys.toList()
-            val serv = spinner(c, "Pionnier ou missionnaire", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
-            val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
-            val gIds = listOf("") + groupes.map { it.str("id") }
-            val groupe = spinner(c, "Groupe de prédication", listOf("Aucun") + groupes.map { groupName(it.str("id")) },
-                gIds.indexOf(o.str("groupe_id")).coerceAtLeast(0))
-            val stKeys = Labels.statuts.keys.toList()
-            val statut = spinner(c, "Situation", Labels.statuts.values.toList(), stKeys.indexOf(o.str("statut")).coerceAtLeast(0))
-            val tel = field(c, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
-            val mail = field(c, "E-mail", o.str("email"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-            val adr = field(c, "Adresse", o.str("adresse"))
-            val urg = field(c, "Personne à contacter en cas d'urgence", o.str("contact_urgence"))
-            fun sw(label: String, v: Boolean): Switch {
+
+            // --- contacts
+            val bodyC = section(c, "Contacts", listOf(o.str("telephone"), o.str("adresse")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Aucun contact" }, false)
+            val tel = field(bodyC, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
+            val mail = field(bodyC, "E-mail", o.str("email"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val adr = field(bodyC, "Adresse", o.str("adresse"))
+            val urg = field(bodyC, "Personne à contacter en cas d'urgence", o.str("contact_urgence"))
+
+            // --- situations particulières et notes
+            fun sw(p: LinearLayout, label: String, v: Boolean): Switch {
                 val x = Switch(this); x.text = label; x.isChecked = v; x.isEnabled = !ro
-                c.addView(x, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                p.addView(x, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                 return x
             }
-            text(c, "Situations particulières (pour le rapport S-10)", 13f, true, green, 16)
-            val sourd = sw("Sourd (a besoin de la langue des signes)", o.optBoolean("sourd"))
-            val aveugle = sw("Aveugle", o.optBoolean("aveugle"))
-            val prive = sw("Privé de liberté (prison, hôpital psychiatrique, centre de désintoxication)", o.optBoolean("prive_liberte"))
-            val isole = sw("Vit dans un endroit isolé", o.optBoolean("isole"))
-            val notes = field(c, "Notes", o.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
+            val nb = listOf("sourd", "aveugle", "prive_liberte", "isole").count { o.optBoolean(it) }
+            val bodyP = section(c, "Situations particulières et notes", if (nb > 0) "$nb situation(s) indiquée(s)" else "Sourd, aveugle, privé de liberté, isolé, notes", false)
+            val sourd = sw(bodyP, "Sourd (langue des signes)", o.optBoolean("sourd"))
+            val aveugle = sw(bodyP, "Aveugle", o.optBoolean("aveugle"))
+            val prive = sw(bodyP, "Privé de liberté (prison, hôpital psychiatrique…)", o.optBoolean("prive_liberte"))
+            val isole = sw(bodyP, "Vit dans un endroit isolé", o.optBoolean("isole"))
+            val notes = field(bodyP, "Notes", o.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
 
             if (ro) {
                 for (v in listOf(nom, postnom, prenom, naiss, bapt, tel, mail, adr, urg, notes)) v.isEnabled = false
                 for (v in listOf(sexe, esp, priv, serv, groupe, statut)) v.isEnabled = false
             } else {
-                button(c, "Enregistrer", true, 16) {
+                setAction("Enregistrer") {
                     val n = nom.text.toString().trim()
-                    if (n.isEmpty()) { toast("Le nom est obligatoire."); return@button }
+                    if (n.isEmpty()) { toast("Le nom est obligatoire."); return@setAction }
                     fun put(k: String, v: String) { o.put(k, if (v.isBlank()) JSONObject.NULL else v.trim()) }
                     put("nom", n); put("postnom", postnom.text.toString()); put("prenom", prenom.text.toString())
                     put("sexe", sexeKeys[sexe.selectedItemPosition])
@@ -808,7 +832,12 @@ class MainActivity : AppCompatActivity() {
                     syncSoon()
                     listScreen()
                 }
-                if (existing != null) button(c, "Supprimer ce proclamateur", false, 6) {
+            }
+            // --- fiche S-21 (repliée)
+            if (existing != null) {
+                val bodyF = section(c, "Fiche d'activité S-21", "Mois, cours, heures · année de service ${anneeLabel(anneeFiche)}", false)
+                s21Section(bodyF, o)
+                if (!ro) button(c, "Supprimer ce proclamateur", false, 16) {
                     confirm("Supprimer ${nomComplet(o)} ? Ses rapports ne seront plus affichés.", "Supprimer") {
                         o.put("deleted_at", nowIso())
                         db.save("proclamateurs", o, true)
@@ -817,14 +846,59 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            if (existing != null) s21Section(c, o)
         }
+    }
+
+    private fun resumeService(o: JSONObject): String =
+        listOf(Labels.privileges[o.str("privilege")]?.takeIf { o.str("privilege").isNotBlank() },
+            Labels.services[o.str("service")]?.takeIf { o.str("service") != "aucun" },
+            if (o.str("date_bapteme").isBlank()) "Non baptisé" else "Baptisé")
+            .filterNotNull().joinToString(" · ")
+
+    /** Deux colonnes côte à côte. */
+    internal fun colonnes(p: LinearLayout): Pair<LinearLayout, LinearLayout> {
+        val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL
+        val a = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        row.addView(a, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
+        p.addView(row, LinearLayout.LayoutParams(-1, -2))
+        return a to b
+    }
+
+    /** Section repliable : un en-tête (titre, résumé, flèche) et un corps. */
+    internal fun section(p: LinearLayout, titre: String, resume: String, ouvert: Boolean): LinearLayout {
+        val k = card(p, 12)
+        val head = LinearLayout(this); head.orientation = LinearLayout.HORIZONTAL; head.gravity = Gravity.CENTER_VERTICAL
+        val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
+        col.addView(TextView(this).apply { text = titre; textSize = 15f; setTextColor(Ui.G); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+        if (resume.isNotBlank()) col.addView(TextView(this).apply { text = resume; textSize = 12f; setTextColor(Ui.GREY); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        head.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        val arrow = TextView(this).apply { text = if (ouvert) "⌃" else "⌄"; textSize = 20f; setTextColor(Ui.GREY) }
+        head.addView(arrow)
+        k.addView(head)
+        val body = LinearLayout(this); body.orientation = LinearLayout.VERTICAL
+        body.visibility = if (ouvert) View.VISIBLE else View.GONE
+        k.addView(body)
+        head.setOnClickListener {
+            val on = body.visibility != View.VISIBLE
+            body.visibility = if (on) View.VISIBLE else View.GONE
+            arrow.text = if (on) "⌃" else "⌄"
+        }
+        return body
+    }
+
+    /** Bouton d'action en haut de l'écran (Enregistrer). */
+    internal fun setAction(label: String, fn: () -> Unit) {
+        actionView.text = label
+        actionView.visibility = View.VISIBLE
+        actionView.setOnClickListener { fn() }
+        syncView.visibility = View.GONE
     }
 
     /** Reproduit la fiche S-21 : un mois par ligne, de septembre à août, avec les totaux. */
     internal fun s21Section(c: LinearLayout, p: JSONObject) {
         val pid = p.str("id")
-        text(c, "Fiche d'activité S-21", 17f, true, green, 24)
         val yr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val prev = TextView(this).apply { text = "◀"; textSize = 20f; setPadding(dp(12), dp(6), dp(12), dp(6)); setTextColor(green) }
         val next = TextView(this).apply { text = "▶"; textSize = 20f; setPadding(dp(12), dp(6), dp(12), dp(6)); setTextColor(green) }
@@ -1036,7 +1110,7 @@ class MainActivity : AppCompatActivity() {
             if (ro) {
                 cours.isEnabled = false; h.isEnabled = false; rem.isEnabled = false
             } else {
-                button(c, "Enregistrer le rapport", true, 16) {
+                setAction("Enregistrer") {
                     o.put("a_participe", sw.isChecked)
                     o.put("cours_bibliques", cours.text.toString().toIntOrNull() ?: 0)
                     val isAux = !permanent && aux.isChecked
