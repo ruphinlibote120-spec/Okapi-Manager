@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="okapi_green">#0F4D3F</color>
-    <color name="okapi_green_dark">#0A3A2F</color>
-    <color name="okapi_sand">#F2F5F4</color>
+    <color name="okapi_green">#1250A8</color>
+    <color name="okapi_green_dark">#08347C</color>
+    <color name="okapi_sand">#F1F4F9</color>
     <color name="okapi_brown">#D9962B</color>
 </resources>
