@@ -108,20 +108,28 @@ class MainActivity : AppCompatActivity() {
     internal var syncing = false
     internal var syncMessage: String? = null
 
-    internal val green = Ui.G
-    internal val ink = Ui.INK
-    internal val grey = Ui.GREY
+    internal val green get() = Ui.G
+    internal val ink get() = Ui.INK
+    internal val grey get() = Ui.GREY
 
     // ------------------------------------------------------------------ cycle de vie
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val theme = getSharedPreferences("ui", 0).getInt("theme", 0)
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when (theme) {
+            1 -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            2 -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+            else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        })
         super.onCreate(savedInstanceState)
+        Ui.apply((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
         s = Session(this)
         db = Db(this)
         api = Api(s)
         sync = Sync(db, s, api)
 
         window.statusBarColor = Ui.GD
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ui.BG))
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.BG) }
         header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -167,7 +175,7 @@ class MainActivity : AppCompatActivity() {
 
         nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Ui.CARD)
             elevation = dp(10).toFloat()
             setPadding(dp(4), dp(6), dp(4), dp(6))
         }
@@ -301,7 +309,7 @@ class MainActivity : AppCompatActivity() {
     internal fun card(p: LinearLayout, top: Int = 10): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = bg(Color.WHITE, 18)
+        c.background = bg(Ui.CARD, 18)
         c.elevation = dp(2).toFloat()
         c.setPadding(dp(16), dp(14), dp(16), dp(14))
         val lp = LinearLayout.LayoutParams(-1, -2)
@@ -318,7 +326,7 @@ class MainActivity : AppCompatActivity() {
         val til = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle)
         til.hint = hint
         til.setBoxCornerRadii(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat())
-        til.boxBackgroundColor = Color.WHITE
+        til.boxBackgroundColor = Ui.CARD
         til.setBoxStrokeColorStateList(android.content.res.ColorStateList.valueOf(Ui.G))
         val et = TextInputEditText(til.context)
         et.inputType = if (multi) type or InputType.TYPE_TEXT_FLAG_MULTI_LINE else type
@@ -355,7 +363,7 @@ class MainActivity : AppCompatActivity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, options)
         sp.setSelection(sel.coerceIn(0, maxOf(0, options.size - 1)))
         val box = LinearLayout(this)
-        box.background = bg(Color.WHITE, 12, Ui.LINE)
+        box.background = bg(Ui.CARD, 12, Ui.LINE)
         box.setPadding(dp(6), 0, dp(6), 0)
         box.addView(sp, LinearLayout.LayoutParams(-1, dp(50)))
         p.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
@@ -424,7 +432,7 @@ class MainActivity : AppCompatActivity() {
             text(c, "Connectez-vous pour retrouver les données de votre assemblée.", 14f, color = grey, top = 4)
             val email = field(c, "Adresse e-mail", s.email, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val pass = field(c, "Mot de passe", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-            val err = text(c, msg ?: "", 14f, color = Color.parseColor("#B3261E"), top = 8)
+            val err = text(c, msg ?: "", 14f, color = Ui.RED, top = 8)
 
             fun submit(create: Boolean) {
                 val e = email.text.toString().trim()
@@ -473,7 +481,7 @@ class MainActivity : AppCompatActivity() {
     internal fun setupScreen(msg: String? = null) {
         screen("Bienvenue", null) { c ->
             text(c, s.email, 13f, color = grey)
-            val err = text(c, msg ?: "", 14f, color = Color.parseColor("#B3261E"), top = 4)
+            val err = text(c, msg ?: "", 14f, color = Ui.RED, top = 4)
             val k1 = card(c, 12)
             text(k1, "Rejoindre une assemblée", 17f, true)
             text(k1, "Saisissez le code d'invitation donné par votre administrateur.", 13f, color = grey, top = 2)
@@ -928,10 +936,10 @@ class MainActivity : AppCompatActivity() {
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = bg(Color.WHITE, 10, Color.parseColor("#E1E8E5"))
+            background = bg(Ui.CARD, 10, Ui.LINE)
         }
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        row(box, listOf("Mois", "Participé", "Cours", "Aux.", "Heures"), true, Color.parseColor("#E4EFEA"))
+        row(box, listOf("Mois", "Participé", "Cours", "Aux.", "Heures"), true, Ui.GL)
         val book = Book(db)
         var cours = 0; var heures = 0.0; var part = 0
         val ref = currentMonthIso()
@@ -953,7 +961,7 @@ class MainActivity : AppCompatActivity() {
             val obs = r?.str("remarques") ?: ""
             if (obs.isNotBlank()) text(box, "   ↳ $obs", 12f, color = grey, top = 0).setPadding(dp(8), 0, dp(8), dp(4))
         }
-        row(box, listOf("Total", "$part mois", cours.toString(), "", fmtNum(heures)), true, Color.parseColor("#E4EFEA"))
+        row(box, listOf("Total", "$part mois", cours.toString(), "", fmtNum(heures)), true, Ui.GL)
         text(c, "Touchez un mois pour saisir ou modifier son rapport.", 12f, color = grey, top = 6)
         button(c, "Exporter cette fiche en PDF", false, 8) { exportS21(p, anneeFiche) }
     }
@@ -1022,7 +1030,7 @@ class MainActivity : AppCompatActivity() {
         val r = LinearLayout(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = bg(Color.WHITE, 16)
+        r.background = bg(Ui.CARD, 16)
         r.elevation = dp(2).toFloat()
         val prev = TextView(this).apply { text = "‹"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Ui.G) }
         val next = TextView(this).apply { text = "›"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Ui.G) }
@@ -1078,7 +1086,7 @@ class MainActivity : AppCompatActivity() {
                             parts.joinToString(" · ")
                         }
                     }
-                    val badge = if (r != null) Triple("Reçu", Ui.GL, Ui.G) else Triple("À saisir", Ui.AMBER_L, Color.parseColor("#8A5A0E"))
+                    val badge = if (r != null) Triple("Reçu", Ui.GL, Ui.G) else Triple("À saisir", Ui.AMBER_L, Ui.AMBER_T)
                     personRow(box, p, sub, emptyList(), badge) { rapportEdit(pid, moisCourant) { rapportsScreen() } }
                 }
                 if (n == 0) text(box, if (q.isNotEmpty()) "Aucun nom ne correspond à « $rQuery »." else "Rien à afficher.", 14f, color = grey, top = 14)
@@ -1167,6 +1175,18 @@ class MainActivity : AppCompatActivity() {
             text(k, syncLine(), 12f, color = grey, top = 6)
             button(k, "Synchroniser maintenant", true, 8) { syncNow(true) }
 
+            val ap = card(c, 12)
+            text(ap, "Apparence", 16f, true)
+            val sth = spinner(ap, "", listOf("Automatique (selon le téléphone)", "Clair", "Sombre"), getSharedPreferences("ui", 0).getInt("theme", 0))
+            sth.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    if (pos != getSharedPreferences("ui", 0).getInt("theme", 0)) {
+                        getSharedPreferences("ui", 0).edit().putInt("theme", pos).apply()
+                        recreate()
+                    }
+                }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
             if (s.isAdmin()) {
                 val a = card(c, 12)
                 text(a, "Assemblée", 16f, true)

@@ -24,7 +24,7 @@ internal fun MainActivity.kpi(c: LinearLayout, items: List<Pair<String, String>>
     for ((i, pair) in items.withIndex()) {
         val k = LinearLayout(this)
         k.orientation = LinearLayout.VERTICAL
-        k.background = bg(Color.WHITE, 16)
+        k.background = bg(Ui.CARD, 16)
         k.elevation = dp(2).toFloat()
         k.setPadding(dp(14), dp(12), dp(14), dp(12))
         val bar = View(this); bar.background = bg(accents[(i + items.size) % accents.size], 3)
@@ -88,12 +88,12 @@ internal fun MainActivity.profilChips(o: JSONObject): List<Triple<String, Int, I
         "assistant_ministeriel" -> r.add(Triple("Assistant", Ui.BLUE_L, Ui.BLUE))
     }
     when (o.str("service")) {
-        "pionnier_permanent" -> r.add(Triple("Pionnier permanent", Ui.AMBER_L, Color.parseColor("#8A5A0E")))
-        "pionnier_special" -> r.add(Triple("Pionnier spécial", Ui.AMBER_L, Color.parseColor("#8A5A0E")))
-        "missionnaire" -> r.add(Triple("Missionnaire", Ui.AMBER_L, Color.parseColor("#8A5A0E")))
+        "pionnier_permanent" -> r.add(Triple("Pionnier permanent", Ui.AMBER_L, Ui.AMBER_T))
+        "pionnier_special" -> r.add(Triple("Pionnier spécial", Ui.AMBER_L, Ui.AMBER_T))
+        "missionnaire" -> r.add(Triple("Missionnaire", Ui.AMBER_L, Ui.AMBER_T))
     }
-    if (o.str("statut") == "deplace") r.add(Triple("Déplacé", Color.parseColor("#ECEFEE"), Ui.GREY))
-    if (o.str("statut") == "decede") r.add(Triple("Décédé", Color.parseColor("#ECEFEE"), Ui.GREY))
+    if (o.str("statut") == "deplace") r.add(Triple("Déplacé", Ui.SOFT, Ui.GREY))
+    if (o.str("statut") == "decede") r.add(Triple("Décédé", Ui.SOFT, Ui.GREY))
     return r
 }
 
@@ -117,7 +117,7 @@ internal fun MainActivity.tableRow(parent: LinearLayout, cells: List<String>, we
     val r = LinearLayout(this)
     r.orientation = LinearLayout.HORIZONTAL
     r.gravity = Gravity.CENTER_VERTICAL
-    if (shade) r.setBackgroundColor(Color.parseColor("#E4EFEA"))
+    if (shade) r.setBackgroundColor(Ui.GL)
     r.setPadding(dp(8), dp(9), dp(8), dp(9))
     for ((i, t) in cells.withIndex()) {
         val tv = TextView(this)
@@ -147,7 +147,7 @@ internal fun MainActivity.dashboardScreen() {
         val up = pendingUpdate
         if (up != null && up.first > versionCode()) {
             val k = card(c, 0)
-            k.background = bg(Color.parseColor("#FBEFD5"), 14, Color.parseColor("#E8C766"))
+            k.background = bg(Ui.AMBER_L, 14, Color.parseColor("#E8C766"))
             text(k, "Mise à jour disponible (version 1.${up.first})", 15f, true)
             button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
         }
@@ -194,9 +194,9 @@ internal fun MainActivity.dashboardScreen() {
 
         val serie = book.serie(start)
         val labels = serie.map { shortMonth(it.mois) }
-        val vert = Color.parseColor("#0F4D3F")
-        val brun = Color.parseColor("#D9962B")
-        val sable = Color.parseColor("#3E7CA6")
+        val vert = Ui.G
+        val brun = Ui.AMBER
+        val sable = Ui.BLUE
         text(c, "Année de service ${anneeLabel(start)}", 17f, true, green, 22)
         chartCard(c, "Proclamateurs ayant participé", "par mois",
             BarChart(this, labels, listOf(serie.map { it.participants.toFloat() }), listOf(vert)))
@@ -403,7 +403,7 @@ internal fun MainActivity.s1Screen() {
         val w = listOf(2.3f, 1.3f, 1.3f, 1.2f)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = bg(Color.WHITE, 10, Color.parseColor("#E1E8E5"))
+            background = bg(Ui.CARD, 10, Ui.LINE)
         }
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         tableRow(box, listOf("", "Fiches", "Cours bibliques", "Heures"), w, true, true)
