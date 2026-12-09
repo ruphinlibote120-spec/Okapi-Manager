@@ -68,7 +68,8 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Nouveau design : en-tête vert, cartes douces, boutons arrondis, anneau de progression des rapports reçus.",
         "Barre de navigation en bas : Accueil, Proclamateurs, Rapports, Documents, Réglages.",
         "Listes avec initiales, badges (ancien, assistant, pionnier) et état du rapport du mois.",
-        "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules)."
+        "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules).",
+        "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement."
     )
 )
 

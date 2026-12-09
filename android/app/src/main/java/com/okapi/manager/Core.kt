@@ -107,19 +107,19 @@ class Session(ctx: Context) {
     fun clear() = p.edit().clear().apply()
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 2) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 3) {
     companion object {
-        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites")
+        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
         for (t in TABLES) {
-            db.execSQL("CREATE TABLE $t (id TEXT PRIMARY KEY, data TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS $t (id TEXT PRIMARY KEY, data TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0)")
         }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
-        for (t in listOf("groupes", "proclamateurs", "rapports", "reunions", "visites")) db.execSQL("DROP TABLE IF EXISTS $t")
+        if (o < 2) for (t in listOf("groupes", "proclamateurs", "rapports", "reunions", "visites")) db.execSQL("DROP TABLE IF EXISTS $t")
         onCreate(db)
     }
 

@@ -274,63 +274,113 @@ internal fun MainActivity.dashboardScreen() {
     }
 }
 
-// ====================================================================== S-88 : assistance aux réunions
+// ====================================================================== S-88 : assistance aux réunions (par date)
+
+private val JOURS = listOf("dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.")
+
+internal fun dateFr(iso: String): String {
+    if (iso.length < 10) return iso
+    val c = Calendar.getInstance()
+    c.set(iso.substring(0, 4).toInt(), iso.substring(5, 7).toInt() - 1, iso.substring(8, 10).toInt())
+    return "${JOURS[c.get(Calendar.DAY_OF_WEEK) - 1]} ${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}"
+}
 
 internal fun MainActivity.reunionsScreen() {
     tab = 3
-    screen("Assistance aux réunions", { home() }, refresh = { if (titleView.text == "Assistance aux réunions") reunionsScreen() }) { c ->
+    screen("Assistance aux réunions", { documentsScreen() }, refresh = { if (titleView.text == "Assistance aux réunions") reunionsScreen() }) { c ->
         yearBar(c, anneeReunions) { anneeReunions = it; reunionsScreen() }
-        text(c, "Relevé S-88 : nombre de réunions et assistance totale de chaque mois.", 13f, color = grey, top = 4)
+        text(c, "Choisissez la date de la réunion et indiquez l'assistance : l'application calcule le total et la moyenne de chaque mois (S-88), puis la moyenne annuelle (S-10).", 12.5f, color = grey, top = 4)
+        if (s.canWrite()) button(c, "+ Enregistrer une réunion", true, 10) { presenceDialog(null) }
         val book = Book(db)
+        val ref = currentMonthIso()
+        val all = db.all("presences")
         for (m in serviceMonths(anneeReunions)) {
-            val k = card(c, 8)
-            text(k, Labels.moisLong(m), 15f, true)
+            val du = all.filter { it.str("date_reunion").startsWith(m.substring(0, 7)) }
+            if (du.isEmpty() && m > ref) continue
+            val k = card(c, 10)
+            text(k, Labels.moisLong(m), 16f, true)
             for ((type, lab) in listOf("semaine" to "Réunion de semaine", "weekend" to "Réunion de week-end")) {
-                val r = book.reunion(m, type)
-                val sub = if (r == null) "À saisir" else {
-                    val n = r.optInt("nombre_reunions"); val t = r.optInt("assistance_totale")
-                    val moy = book.moyenneReunion(m, type)
-                    "$n réunion(s) · total $t · moyenne ${moy ?: "—"}"
+                val lst = du.filter { it.str("type") == type }.sortedBy { it.str("date_reunion") }
+                val head = LinearLayout(this); head.orientation = LinearLayout.HORIZONTAL; head.gravity = Gravity.CENTER_VERTICAL
+                head.addView(TextView(this).apply { text = lab; textSize = 13f; setTextColor(Ui.GREY) }, LinearLayout.LayoutParams(0, -2, 1f))
+                val moy = book.moyenneReunion(m, type)
+                if (moy != null) chip(head, "Moyenne : $moy", Ui.GL, Ui.G)
+                k.addView(head, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                if (lst.isEmpty()) text(k, "Aucune réunion enregistrée", 13f, color = grey, top = 4)
+                for (p in lst) {
+                    val r = text(k, "${dateFr(p.str("date_reunion"))}   ·   ${p.optInt("assistance")} personnes", 14.5f, top = 8)
+                    r.setOnClickListener { presenceDialog(p) }
                 }
-                val line = LinearLayout(this)
-                line.orientation = LinearLayout.VERTICAL
-                line.setPadding(0, dp(8), 0, dp(4))
-                line.addView(TextView(this).apply { text = lab; textSize = 12f; setTextColor(grey) })
-                line.addView(TextView(this).apply { text = sub; textSize = 14.5f; setTextColor(if (r == null) green else ink) })
-                line.setOnClickListener { reunionDialog(m, type, lab) }
-                k.addView(line)
+                if (lst.isNotEmpty()) text(k, "${lst.size} réunion(s) · total ${lst.sumOf { it.optInt("assistance") }}", 12f, color = grey, top = 4)
             }
         }
         val t = book.s10(anneeReunions)
-        val k = card(c, 12)
-        text(k, "Assistance moyenne pour l'année", 15f, true)
+        val k = card(c, 14)
+        text(k, "Assistance moyenne de l'année", 15f, true)
         text(k, "Réunion de semaine : ${t.moyenneSemaine ?: "—"}", 14f, top = 6)
         text(k, "Réunion de week-end : ${t.moyenneWeekend ?: "—"}", 14f, top = 2)
-        text(k, "Somme des moyennes mensuelles divisée par 12.", 12f, color = grey, top = 4)
+        text(k, "Somme des moyennes mensuelles divisée par 12 (reportée dans le S-10).", 12f, color = grey, top = 4)
+        button(c, "Exporter le S-88 en PDF", false, 12) { exportS88(anneeReunions) }
     }
 }
 
-private fun MainActivity.reunionDialog(mois: String, type: String, lab: String) {
+private fun MainActivity.exportS88(start: Int) {
+    val book = Book(db)
+    val b = PdfBuilder()
+    b.title("RELEVÉ DE L'ASSISTANCE AUX RÉUNIONS DE L'ASSEMBLÉE (S-88)")
+    b.line("Assemblée", s.assembleeNom)
+    b.line("Année de service", anneeLabel(start))
+    b.space(8f)
+    val rows = ArrayList<List<String>>()
+    for (m in serviceMonths(start)) {
+        val a = book.reunion(m, "semaine"); val w = book.reunion(m, "weekend")
+        fun cell(r: JSONObject?, t: String) = if (r == null) listOf("", "", "") else
+            listOf(r.optInt("nombre_reunions").toString(), r.optInt("assistance_totale").toString(), (book.moyenneReunion(m, t) ?: "").toString())
+        rows.add(listOf(Labels.moisLong(m).substringBefore(' ')) + cell(a, "semaine") + cell(w, "weekend"))
+    }
+    val t = book.s10(start)
+    rows.add(listOf("Moyenne annuelle", "", "", (t.moyenneSemaine ?: "").toString(), "", "", (t.moyenneWeekend ?: "").toString()))
+    b.table(listOf("Mois", "Sem. : réunions", "Sem. : total", "Sem. : moyenne", "W-E : réunions", "W-E : total", "W-E : moyenne"), rows,
+        listOf(1.6f, 1f, 1f, 1.1f, 1f, 1f, 1.1f))
+    sharePdf(b, "S-88 ${anneeLabel(start)}")
+}
+
+private fun MainActivity.presenceDialog(ex: JSONObject?) {
     if (!s.canWrite()) { toast("Consultation seulement."); return }
-    val id = reunionId(s.assembleeId, mois, type)
-    val ex = db.get("reunions", id)?.takeIf { it.isNull("deleted_at") }
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-    val n = field(box, "Nombre de réunions", ex?.optInt("nombre_reunions")?.takeIf { it > 0 }?.toString() ?: "", InputType.TYPE_CLASS_NUMBER)
-    val t = field(box, "Assistance totale", ex?.optInt("assistance_totale")?.takeIf { it > 0 }?.toString() ?: "", InputType.TYPE_CLASS_NUMBER)
-    val b = AlertDialog.Builder(this).setTitle("$lab · ${Labels.moisLong(mois)}").setView(box)
+    val today = Calendar.getInstance().let { String.format("%04d-%02d-%02d", it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH)) }
+    val date = dateField(box, "Date de la réunion (touchez pour ouvrir le calendrier)", ex?.str("date_reunion") ?: today)
+    fun weekendOf(iso: String): Boolean {
+        if (iso.length != 10) return false
+        val c = Calendar.getInstance()
+        c.set(iso.substring(0, 4).toInt(), iso.substring(5, 7).toInt() - 1, iso.substring(8, 10).toInt())
+        val d = c.get(Calendar.DAY_OF_WEEK)
+        return d == Calendar.SATURDAY || d == Calendar.SUNDAY
+    }
+    val sp = spinner(box, "Type de réunion", listOf("Réunion de semaine", "Réunion de week-end"),
+        if (ex != null) (if (ex.str("type") == "weekend") 1 else 0) else if (weekendOf(today)) 1 else 0)
+    if (ex == null) date.addTextChangedListener(object : android.text.TextWatcher {
+        override fun afterTextChanged(e: android.text.Editable?) { sp.setSelection(if (weekendOf(e?.toString() ?: "")) 1 else 0) }
+        override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+        override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+    })
+    val n = field(box, "Assistance (nombre de personnes présentes)", ex?.optInt("assistance")?.toString() ?: "", InputType.TYPE_CLASS_NUMBER)
+    val b = AlertDialog.Builder(this).setTitle(if (ex == null) "Nouvelle réunion" else "Modifier la réunion")
+        .setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("Enregistrer") { _, _ ->
-            val o = ex ?: JSONObject().apply {
-                put("id", id); put("assemblee_id", s.assembleeId); put("mois", mois); put("type", type)
-            }
-            o.put("nombre_reunions", n.text.toString().toIntOrNull() ?: 0)
-            o.put("assistance_totale", t.text.toString().toIntOrNull() ?: 0)
-            o.put("deleted_at", JSONObject.NULL)
-            db.save("reunions", o, true)
+            val d = date.text.toString()
+            val a = n.text.toString().toIntOrNull()
+            if (d.length != 10 || a == null) { toast("Indiquez la date et l'assistance."); return@setPositiveButton }
+            val o = ex ?: JSONObject().apply { put("id", newId()); put("assemblee_id", s.assembleeId) }
+            o.put("date_reunion", d); o.put("type", if (sp.selectedItemPosition == 1) "weekend" else "semaine")
+            o.put("assistance", a); o.put("deleted_at", JSONObject.NULL)
+            db.save("presences", o, true)
+            anneeReunions = serviceYearStart(d.substring(0, 7) + "-01")
             syncSoon(); reunionsScreen()
         }
         .setNegativeButton("Annuler", null)
-    if (ex != null) b.setNeutralButton("Effacer") { _, _ ->
-        ex.put("deleted_at", nowIso()); db.save("reunions", ex, true); syncSoon(); reunionsScreen()
+    if (ex != null) b.setNeutralButton("Supprimer") { _, _ ->
+        ex.put("deleted_at", nowIso()); db.save("presences", ex, true); syncSoon(); reunionsScreen()
     }
     b.show()
 }
