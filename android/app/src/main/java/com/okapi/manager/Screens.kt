@@ -137,8 +137,8 @@ internal fun MainActivity.chartCard(c: LinearLayout, title: String, sub: String?
     k.addView(chart, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 }
 
-private var anneeReunions = serviceYearStart(currentMonthIso())
-private var anneeS10 = serviceYearStart(currentMonthIso())
+internal var anneeReunions = serviceYearStart(currentMonthIso())
+internal var anneeS10 = serviceYearStart(currentMonthIso())
 
 // ====================================================================== tableau de bord
 
@@ -152,6 +152,8 @@ internal fun MainActivity.dashboardScreen() {
             text(k, "Mise à jour disponible (version 1.${up.first})", 15f, true)
             button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
         }
+        boutonRecherche(c)
+        carteConflits(c)
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
         val m = moisCourant
@@ -233,6 +235,7 @@ internal fun MainActivity.dashboardScreen() {
             t.setOnClickListener { rapportEdit(p.str("id"), m, { dashboardScreen() }) }
         }
         if (sans.isNotEmpty() && s.canWrite()) button(k1, "Envoyer un rappel (message)", false, 10) { partagerRappel(sans) }
+        carteEcheances(c)
         carteAlertes(c, book, m)
         carteAnniversaires(c)
         val irr = book.irreguliers(start, m)
@@ -324,7 +327,7 @@ internal fun MainActivity.reunionsScreen() {
         text(k, "Réunion de semaine : ${t.moyenneSemaine ?: "—"}", 14f, top = 6)
         text(k, "Réunion de week-end : ${t.moyenneWeekend ?: "—"}", 14f, top = 2)
         text(k, "Somme des moyennes mensuelles divisée par 12 (reportée dans le S-10).", 12f, color = grey, top = 4)
-        button(c, "Exporter le S-88 en PDF", false, 12) { exportS88(anneeReunions) }
+        button(c, "Exporter le S-88 en PDF", false, 12) { avantExport { exportS88(anneeReunions) } }
     }
 }
 
@@ -424,7 +427,7 @@ internal fun MainActivity.s1Screen() {
         text(k, "Pionniers spéciaux : ${o.specFiches} fiche(s) · ${o.specCours} cours · ${fmtNum(o.specHeures)} h", 13.5f, top = 6)
         text(k, "Missionnaires : ${o.missFiches} fiche(s) · ${o.missCours} cours · ${fmtNum(o.missHeures)} h", 13.5f, top = 2)
 
-        button(c, "Exporter le S-1 en PDF", true, 14) {
+        button(c, "Exporter le S-1 en PDF", true, 14) { avantExport {
             val b = PdfBuilder()
             b.footer = "Assemblée ${s.assembleeNom}"
             b.header("S-1", "ACTIVITÉ DE PRÉDICATION ET ASSISTANCE AUX RÉUNIONS", "Rapport mensuel de l'assemblée locale")
@@ -446,7 +449,7 @@ internal fun MainActivity.s1Screen() {
             b.section("Suivis à part")
             b.text("Suivis à part : pionniers spéciaux ${o.specFiches} fiche(s), ${o.specCours} cours, ${fmtNum(o.specHeures)} h ; missionnaires ${o.missFiches} fiche(s), ${o.missCours} cours, ${fmtNum(o.missHeures)} h.")
             sharePdf(b, "S-1 ${Labels.moisLong(moisCourant)}")
-        }
+        } }
     }
 }
 
@@ -479,7 +482,7 @@ internal fun MainActivity.s10Screen() {
         text(tk, "Accepterait des groupes de la filiale : " + (when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." }), 14f, top = 2)
         if (s.isAdmin()) button(tk, "Modifier ces informations", false, 8) { assembleeDialog() }
 
-        button(c, "Exporter le S-10 en PDF", true, 14) {
+        button(c, "Exporter le S-10 en PDF", true, 14) { avantExport {
             val b = PdfBuilder()
             b.footer = "Assemblée ${s.assembleeNom}"
             b.header("S-10", "RAPPORT D'ANALYSE DE L'ASSEMBLÉE LOCALE", "Année de service ${anneeLabel(anneeS10)}")
@@ -502,7 +505,7 @@ internal fun MainActivity.s10Screen() {
             b.line("Territoires non travaillés", if (s.terrNon >= 0) s.terrNon.toString() else "—")
             b.line("La filiale peut envoyer des groupes", when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." })
             sharePdf(b, "S-10 ${anneeLabel(anneeS10)}")
-        }
+        } }
     }
 }
 
@@ -718,6 +721,7 @@ internal fun MainActivity.visiteScreen(id: String) {
 internal fun MainActivity.documentsScreen() {
     tab = 3
     screen("Documents", null, refresh = { if (titleView.text == "Documents") documentsScreen() }) { c ->
+        if (s.role == "surveillant") { vide(c, "🔒", "Réservé au secrétaire", "Les formulaires de l'assemblée ne sont pas accessibles aux surveillants de groupe."); return@screen }
         text(c, "Rapports et formulaires de l'assemblée, calculés d'après les fiches saisies.", 13f, color = grey, top = 0)
         fun hub(title: String, code: String, sub: String, go: () -> Unit) {
             val k = card(c, 10)
@@ -738,6 +742,9 @@ internal fun MainActivity.documentsScreen() {
         hub("Rapport mensuel", "S-1", "Activité de prédication et assistance de l'assemblée") { s1Screen() }
         hub("Analyse annuelle", "S-10", "Actifs, inactifs, moyennes, territoires") { s10Screen() }
         hub("Visite du responsable", "S-61", "Préparation de la semaine spéciale, cases à cocher") { visitesScreen() }
+        hub("Échéances", "📅", "Ce qui arrive : rapports, S-10, visite, anniversaires") { echeancesScreen() }
+        hub("Archives des années", "🗂", "Comparer les années de service") { archivesScreen() }
+        hub("Contrôle des données", "✔", "Anomalies à corriger avant d'envoyer") { controleScreen() }
     }
 }
 

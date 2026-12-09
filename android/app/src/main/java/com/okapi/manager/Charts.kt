@@ -218,6 +218,24 @@ class PdfBuilder {
 
     fun title(t: String) { header("", t) }
 
+    fun pageBreak() { newPage() }
+
+    /** Cases à cocher : (libellé, coché). */
+    fun checks(items: List<Pair<String, Boolean>>) {
+        for ((label, on) in items) {
+            ensure(24f)
+            val cv = canvas!!
+            cv.drawRect(m + 2, y + 3, m + 14, y + 15, pFrame)
+            if (on) { val p = Paint(pBold).apply { strokeWidth = 1.6f; color = blue; style = Paint.Style.STROKE }
+                cv.drawLine(m + 4, y + 9, m + 7, y + 13, p); cv.drawLine(m + 7, y + 13, m + 13, y + 4, p) }
+            var t = label
+            while (pText.measureText(t) > pw - 2 * m - 24 && t.length > 2) t = t.dropLast(1)
+            cv.drawText(t, m + 22, y + 13, pText)
+            y += 22
+        }
+        y += 6
+    }
+
     fun space(h: Float = 8f) { y += h }
 
     fun section(t: String) {

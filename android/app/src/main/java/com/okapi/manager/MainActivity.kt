@@ -90,6 +90,20 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    8 to listOf(
+        "Sauvegarde automatique chaque semaine dans le cloud, avec restauration (Réglages > Sauvegardes dans le cloud).",
+        "Journal des modifications : qui a changé quoi et quand.",
+        "Conflits de synchronisation : si deux personnes modifient la même fiche, vous choisissez la bonne version.",
+        "Si l'application s'arrête, un rapport de problème est proposé au lancement suivant.",
+        "Nouveau rôle « Surveillant de groupe » : il voit et saisit seulement les rapports de son groupe.",
+        "Rapport reçu par message : collez le texte de WhatsApp, l'application remplit les champs ; modèle de message à envoyer aux proclamateurs.",
+        "Recherche globale (en haut du tableau de bord) et filtres rapides ou enregistrés dans la liste des proclamateurs.",
+        "Échéances à venir : rapports, S-10 avant le 20 septembre, visite, anniversaires.",
+        "Archives des années de service avec comparaison d'une année à l'autre.",
+        "S-21 et nouveau S-4 (un rapport ou tous ceux du mois) en PDF plus proches des formulaires officiels.",
+        "Envoi d'un PDF directement par WhatsApp ou par e-mail.",
+        "Contrôle des données : anomalies signalées, et vérification automatique avant d'exporter S-1, S-10 ou S-88."
+    ),
     7 to listOf(
         "Photo du proclamateur (facultative) : ajoutez-la depuis la fiche ; elle remplace les initiales dans les listes et se synchronise.",
         "Écran de connexion refait : logo de l'application, assemblée et numéro, message de bienvenue.",
@@ -163,6 +177,7 @@ class MainActivity : AppCompatActivity() {
             else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
         })
         super.onCreate(savedInstanceState)
+        installCrashHandler()
         Notify.schedule(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 5)
         Ui.apply((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
@@ -647,7 +662,9 @@ class MainActivity : AppCompatActivity() {
             if (db.all("proclamateurs").isNotEmpty()) s.imported = true
             else if (s.lastSync > 0L) { s.imported = true; importerListe(false) }
         }
-        dashboardScreen()
+        if (s.role == "surveillant") rapportsScreen() else dashboardScreen()
+        sauvegardeAutoSiBesoin()
+        showCrashIfAny()
     }
 
     // ------------------------------------------------------------------ liste des proclamateurs
@@ -658,6 +675,11 @@ class MainActivity : AppCompatActivity() {
 
     internal val filtres = linkedMapOf(
         "membres" to "Membres de l'assemblée",
+        "sans_rapport" to "★ Sans rapport ce mois-ci",
+        "sans_groupe" to "★ Sans groupe",
+        "sans_tel" to "★ Sans téléphone",
+        "sans_sexe" to "★ Sexe non renseigné",
+        "anniv" to "★ Anniversaire ce mois-ci",
         "baptises" to "Baptisés",
         "non_baptises" to "Non baptisés",
         "anciens" to "Anciens",
@@ -684,6 +706,30 @@ class MainActivity : AppCompatActivity() {
         "age" to "Âge (du plus âgé au plus jeune)"
     )
 
+    internal fun filtresPerso(): List<JSONObject> = try {
+        val a = JSONArray(getSharedPreferences("ui", 0).getString("filtres", "[]")); (0 until a.length()).map { a.getJSONObject(it) }
+    } catch (_: Exception) { emptyList() }
+
+    internal fun enregistrerFiltre() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val nom = field(box, "Nom du filtre", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        AlertDialog.Builder(this).setTitle("Enregistrer ce filtre").setView(box)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val n = nom.text.toString().trim(); if (n.isEmpty()) return@setPositiveButton
+                val a = JSONArray(filtresPerso().filter { it.str("nom") != n }.map { it.toString() }.map { JSONObject(it) })
+                a.put(JSONObject().put("nom", n).put("statut", fStatut).put("groupe", fGroupe).put("tri", fTri))
+                getSharedPreferences("ui", 0).edit().putString("filtres", a.toString()).apply()
+                ok(); listScreen()
+            }.setNeutralButton("Supprimer un filtre") { _, _ ->
+                val l = filtresPerso()
+                if (l.isEmpty()) toast("Aucun filtre enregistré.") else AlertDialog.Builder(this).setTitle("Supprimer quel filtre ?")
+                    .setItems(l.map { it.str("nom") }.toTypedArray()) { _, i ->
+                        val a = JSONArray(); l.forEachIndexed { j, o -> if (j != i) a.put(o) }
+                        getSharedPreferences("ui", 0).edit().putString("filtres", a.toString()).apply(); listScreen()
+                    }.show()
+            }.setNegativeButton("Annuler", null).show()
+    }
+
     internal fun listScreen() {
         tab = 1
         screen("Proclamateurs", { home() }, refresh = { if (titleView.text == "Proclamateurs") listScreen() }) { c ->
@@ -697,6 +743,17 @@ class MainActivity : AppCompatActivity() {
             val ss = spinner(c, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0))
             val triKeys = tris.keys.toList()
             val st = spinner(c, "Présenter par", tris.values.toList(), triKeys.indexOf(fTri).coerceAtLeast(0))
+            val perso = filtresPerso()
+            if (perso.isNotEmpty()) {
+                val sp = spinner(c, "Mes filtres enregistrés", listOf("— choisir —") + perso.map { it.str("nom") }, 0)
+                sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                        if (pos > 0) { val f = perso[pos - 1]; fStatut = f.str("statut"); fGroupe = f.str("groupe"); fTri = f.str("tri"); listScreen() }
+                    }
+                    override fun onNothingSelected(p: AdapterView<*>?) {}
+                }
+            }
+            button(c, "Enregistrer ce filtre sous un nom", false, 6) { enregistrerFiltre() }
             val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(listBox, LinearLayout.LayoutParams(-1, -2))
 
@@ -707,6 +764,11 @@ class MainActivity : AppCompatActivity() {
                 val ref = currentMonthIso()
                 rows = when (fStatut) {
                     "membres" -> rows.filter { it.str("statut") == "membre" }
+                    "sans_rapport" -> rows.filter { it.str("statut") == "membre" && !book.aRapport(it.str("id"), moisCourant) }
+                    "sans_groupe" -> rows.filter { it.str("statut") == "membre" && it.str("groupe_id").isBlank() }
+                    "sans_tel" -> rows.filter { it.str("statut") == "membre" && it.str("telephone").isBlank() }
+                    "sans_sexe" -> rows.filter { it.str("statut") == "membre" && it.str("sexe").isBlank() }
+                    "anniv" -> rows.filter { it.str("statut") == "membre" && it.str("date_naissance").length == 10 && it.str("date_naissance").substring(5, 7) == ref.substring(5, 7).let { _ -> String.format("%02d", Calendar.getInstance().get(Calendar.MONTH) + 1) } }
                     "baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isNotBlank() }
                     "non_baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isBlank() }
                     "anciens" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "ancien" }
@@ -1024,19 +1086,16 @@ class MainActivity : AppCompatActivity() {
         val book = Book(db)
         val b = PdfBuilder()
         b.footer = "Assemblée ${s.assembleeNom}"
-        b.header("S-21", "ACTIVITÉ DU PROCLAMATEUR", "Dossier de l'assemblée")
-        b.line("Nom", nomComplet(p))
-        b.line("Date de naissance", p.str("date_naissance").ifBlank { "—" })
-        b.line("Sexe", Labels.sexes[p.str("sexe")] ?: "—")
-        b.line("Date de baptême", p.str("date_bapteme").ifBlank { "—" })
-        b.line("Autre brebis / Oint", Labels.esperances[p.str("esperance")] ?: "—")
-        val roles = listOfNotNull(
-            Labels.privileges[p.str("privilege")]?.takeIf { p.str("privilege").isNotBlank() },
-            Labels.services[p.str("service")]?.takeIf { p.str("service") != "aucun" }
-        )
-        b.line("Ancien / Assistant / Pionnier / Missionnaire", roles.joinToString(", ").ifBlank { "—" })
-        b.line("Année de service", anneeLabel(start))
-        b.space(10f)
+        b.header("S-21", "ACTIVITÉ DU PROCLAMATEUR", "Fiche du dossier de l'assemblée")
+        b.fields(listOf("Nom" to nomComplet(p), "Année de service" to anneeLabel(start),
+            "Date de naissance" to p.str("date_naissance").let { if (it.length == 10) dateFr(it) else "" },
+            "Date de baptême" to p.str("date_bapteme").let { if (it.length == 10) dateFr(it) else "" }))
+        b.checks(listOf("Homme" to (p.str("sexe") == "M"), "Femme" to (p.str("sexe") == "F")))
+        b.checks(listOf("Autre brebis" to (p.str("esperance") != "oint"), "Oint" to (p.str("esperance") == "oint")))
+        b.checks(listOf("Ancien" to (p.str("privilege") == "ancien"), "Assistant ministériel" to (p.str("privilege") == "assistant_ministeriel"),
+            "Pionnier permanent" to (p.str("service") == "pionnier_permanent"), "Pionnier spécial" to (p.str("service") == "pionnier_special"),
+            "Missionnaire affecté dans le territoire" to (p.str("service") == "missionnaire")))
+        b.space(4f)
         var cours = 0; var heures = 0.0; var part = 0
         val rows = ArrayList<List<String>>()
         for (m in serviceMonths(start)) {
@@ -1047,16 +1106,16 @@ class MainActivity : AppCompatActivity() {
             heures += r?.optDouble("heures", 0.0) ?: 0.0
             rows.add(listOf(
                 Labels.moisLong(m).substringBefore(' '),
-                if (participe) "Oui" else "",
+                if (participe) "✓" else "",
                 if (r != null && r.optInt("cours_bibliques") > 0) r.optInt("cours_bibliques").toString() else "",
-                if (r != null && r.optBoolean("pionnier_auxiliaire")) "Oui" else "",
+                if (r != null && r.optBoolean("pionnier_auxiliaire")) "✓" else "",
                 if (r != null && r.optDouble("heures", 0.0) > 0) fmtNum(r.optDouble("heures")) else "",
                 r?.str("remarques") ?: ""
             ))
         }
         rows.add(listOf("Total", "$part mois", cours.toString(), "", fmtNum(heures), ""))
-        b.table(listOf("Mois", "A participé", "Cours bibliques", "Pion. aux.", "Heures", "Observations"), rows,
-            listOf(1.3f, 1.1f, 1.2f, 1f, 0.9f, 2.4f))
+        b.table(listOf("Mois", "Participation à la prédication", "Cours bibliques", "Pionnier auxiliaire", "Heures", "Observations"), rows,
+            listOf(1.3f, 1.4f, 1.1f, 1.1f, 0.9f, 2.3f), boldLast = true)
         sharePdf(b, "S-21 ${nomComplet(p)} ${anneeLabel(start)}")
     }
 
@@ -1066,11 +1125,7 @@ class MainActivity : AppCompatActivity() {
             val dir = File(getExternalFilesDir(null), "pdf")
             val f = File(dir, "$safe.pdf")
             b.save(f)
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
-            val i = Intent(Intent.ACTION_SEND).setType("application/pdf")
-                .putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(i, "Partager le PDF"))
+            partagerFichierPdf(f, safe)
         } catch (e: Exception) {
             toast("Impossible de créer le PDF : ${e.message}")
         }
@@ -1121,7 +1176,8 @@ class MainActivity : AppCompatActivity() {
             val actifs = book.membres
             val remis = actifs.count { book.aRapport(it.str("id"), moisCourant) }
             text(c, "$remis rapport(s) enregistré(s) sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
-            if (s.canWrite() && actifs.size > remis) button(c, "Saisie rapide : un par un (${actifs.size - remis} à faire)", true, 10) { saisieRapide() }
+            if (s.canWriteRapports() && actifs.size > remis) button(c, "Saisie rapide : un par un (${actifs.size - remis} à faire)", true, 10) { saisieRapide() }
+            if (remis > 0 && s.canWrite()) button(c, "S-4 de tous les rapports du mois (PDF)", false, 6) { exportS4Tous(moisCourant) }
             val search = field(c, "Rechercher un nom", rQuery, InputType.TYPE_CLASS_TEXT)
             val sw = Switch(this)
             sw.text = "Voir seulement les rapports manquants"
@@ -1178,7 +1234,7 @@ class MainActivity : AppCompatActivity() {
             put("heures", 0); put("cours_bibliques", 0); put("pionnier_auxiliaire", false)
             put("remarques", JSONObject.NULL); put("deleted_at", JSONObject.NULL)
         }
-        val ro = !s.canWrite()
+        val ro = !s.canWriteRapports()
         val permanent = p.str("service") != "aucun" && p.str("service").isNotBlank()
         screen(Labels.moisLong(mois), back) { c ->
             if (info != null) text(c, info, 12f, color = grey)
@@ -1216,6 +1272,16 @@ class MainActivity : AppCompatActivity() {
                     h.setText(if (prev.optDouble("heures", 0.0) == 0.0) "" else fmtNum(prev.optDouble("heures")))
                     ok("Valeurs reprises")
                 }
+                button(c, "Coller un rapport reçu par message", false, 8) {
+                    collerRappel@ run {
+                        collerRapportDialog { r ->
+                            r.participe?.let { sw.isChecked = it }
+                            r.cours?.let { cours.setText(it.toString()) }
+                            r.aux?.let { aux.isChecked = it }
+                            r.heures?.let { h.setText(fmtNum(it)) }
+                        }
+                    }
+                }
                 if (next != null) button(c, "Passer au suivant sans enregistrer", false, 12) { next() }
                 setAction(if (next != null) "Enreg. + suivant" else "Enregistrer") {
                     o.put("a_participe", sw.isChecked)
@@ -1231,6 +1297,7 @@ class MainActivity : AppCompatActivity() {
                     ok()
                     (next ?: back)()
                 }
+                if (existing != null) button(c, "Exporter le S-4 (PDF)", false, 6) { exportS4(p, mois) }
                 if (existing != null) button(c, "Supprimer ce rapport", false, 6) {
                     confirm("Supprimer ce rapport ?", "Supprimer") {
                         o.put("deleted_at", nowIso())
@@ -1287,8 +1354,13 @@ class MainActivity : AppCompatActivity() {
                 button(a, "Informations de l'assemblée", false, 8) { assembleeDialog() }
                 button(a, "Importer la liste des proclamateurs", false, 6) { importerListe() }
             }
+            carteConflits(c)
             val sv = card(c, 12)
             text(sv, "Données et rappels", 16f, true)
+            if (s.canWrite()) button(sv, "Sauvegardes dans le cloud", false, 8) { sauvegardesScreen() }
+            if (s.canWrite()) button(sv, "Journal des modifications", false, 6) { journalScreen() }
+            button(sv, "Contrôle des données", false, 6) { controleScreen() }
+            button(sv, "Envoyer un rapport de problème", false, 6) { envoyerTexte("Rapport Okapi Manager", diag()) }
             button(sv, "Sauvegarde Excel (proclamateurs + rapports)", false, 8) { exporterExcel() }
             if (s.canWrite()) button(sv, "Chercher les doublons", false, 6) { doublonsScreen() }
             val sn = android.widget.Switch(this)
@@ -1438,11 +1510,18 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val rKeys = Labels.roles.keys.toList()
         val sp = spinner(box, "Rôle de la personne invitée", Labels.roles.values.toList(), 1)
+        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
+        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") }, 0)
         AlertDialog.Builder(this).setTitle("Inviter quelqu'un").setView(box)
             .setPositiveButton("Générer le code") { _, _ ->
                 Thread {
                     try {
-                        val raw = api.rpc("creer_invitation", JSONObject().put("p_assemblee", s.assembleeId).put("p_role", rKeys[sp.selectedItemPosition]))
+                        val raw = api.rpc("creer_invitation", JSONObject().put("p_assemblee", s.assembleeId).put("p_role", rKeys[sp.selectedItemPosition]).also { j ->
+                            if (rKeys[sp.selectedItemPosition] == "surveillant") {
+                                if (grs.isEmpty()) throw ApiError("Créez d'abord un groupe de prédication.")
+                                j.put("p_groupe", grs[spg.selectedItemPosition].str("id"))
+                            }
+                        })
                         val code = raw.trim().trim('"')
                         bg { showCode(code) }
                     } catch (x: Exception) {
