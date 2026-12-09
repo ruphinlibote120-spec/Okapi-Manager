@@ -67,7 +67,8 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
     4 to listOf(
         "Nouveau design : en-tête vert, cartes douces, boutons arrondis, anneau de progression des rapports reçus.",
         "Barre de navigation en bas : Accueil, Proclamateurs, Rapports, Documents, Réglages.",
-        "Listes avec initiales, badges (ancien, assistant, pionnier) et état du rapport du mois."
+        "Listes avec initiales, badges (ancien, assistant, pionnier) et état du rapport du mois.",
+        "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules)."
     )
 )
 
@@ -638,7 +639,7 @@ class MainActivity : AppCompatActivity() {
                 if (fGroupe.isNotEmpty()) rows = rows.filter { it.str("groupe_id") == fGroupe }
                 val q = fQuery.trim().lowercase()
                 if (q.isNotEmpty()) rows = rows.filter { nomComplet(it).lowercase().contains(q) }
-                rows = rows.sortedBy { nomComplet(it) }
+                rows = rows.sortedBy { cleTri(it) }
                 text(listBox, "${rows.size} résultat(s)", 12f, color = grey, top = 10)
                 if (rows.isEmpty()) text(listBox, "Aucun proclamateur.", 15f, color = grey, top = 8)
                 for (o in rows) {
