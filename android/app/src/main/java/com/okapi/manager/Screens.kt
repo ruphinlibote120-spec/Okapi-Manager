@@ -579,25 +579,13 @@ internal fun MainActivity.visitesScreen() {
     tab = 3
     screen("Visite du responsable de circonscription", { home() }, refresh = { if (titleView.text == "Visite du responsable de circonscription") visitesScreen() }) { c ->
         text(c, "Préparation de la semaine de visite d'après le formulaire S-61 : cochez ou décochez chaque élément.", 13f, color = grey)
-        if (s.canWrite()) button(c, "+ Nouvelle visite", true, 10) {
-            val cal = Calendar.getInstance()
-            DatePickerDialog(this, { _, y, mo, d ->
-                val v = JSONObject().apply {
-                    put("id", newId()); put("assemblee_id", s.assembleeId)
-                    put("date_visite", String.format("%04d-%02d-%02d", y, mo + 1, d))
-                    put("items", JSONObject()); put("notes", JSONObject.NULL); put("deleted_at", JSONObject.NULL)
-                }
-                db.save("visites", v, true)
-                syncSoon()
-                visiteScreen(v.str("id"))
-            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-        }
+        if (s.canWrite()) button(c, "+ Nouvelle visite (choisir la semaine)", true, 10) { choisirSemaine() }
         val list = db.all("visites").sortedByDescending { it.str("date_visite") }
         if (list.isEmpty()) text(c, "Aucune visite enregistrée.", 15f, color = grey, top = 14)
         for (v in list) {
             val (done, total) = visiteProgress(v)
             val k = card(c, 10)
-            text(k, "Visite du ${v.str("date_visite").let { it.substring(8, 10) + "/" + it.substring(5, 7) + "/" + it.substring(0, 4) }}", 16f, true)
+            text(k, semaineLabel(v.str("date_visite")), 16f, true)
             text(k, "$done / $total éléments prêts", 13f, color = grey, top = 2)
             k.setOnClickListener { visiteScreen(v.str("id")) }
         }
@@ -630,7 +618,8 @@ internal fun MainActivity.visiteScreen(id: String) {
         visiteHandler.removeCallbacksAndMessages(null)
         visiteHandler.postDelayed({ syncSoon() }, 2000)
     }
-    screen("Visite du ${dv.substring(8, 10)}/${dv.substring(5, 7)}/${dv.substring(0, 4)}", { visitesScreen() }) { c ->
+    screen("Semaine du ${mardiDe(dv).substring(8, 10)}/${mardiDe(dv).substring(5, 7)}", { visitesScreen() }) { c ->
+        text(c, semaineLabel(dv), 13f, color = grey)
         val prog = text(c, "", 14f, true, green)
         fun refreshProg() {
             val (d, t) = visiteProgress(v)
@@ -741,4 +730,64 @@ internal fun MainActivity.documentsScreen() {
         hub("Analyse annuelle", "S-10", "Actifs, inactifs, moyennes, territoires") { s10Screen() }
         hub("Visite du responsable", "S-61", "Préparation de la semaine spéciale, cases à cocher") { visitesScreen() }
     }
+}
+
+
+// ====================================================================== semaine spéciale : du mardi au dimanche
+
+private fun cal(iso: String): Calendar {
+    val c = Calendar.getInstance()
+    c.set(iso.substring(0, 4).toInt(), iso.substring(5, 7).toInt() - 1, iso.substring(8, 10).toInt(), 12, 0, 0)
+    return c
+}
+
+private fun iso(c: Calendar) = String.format("%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+
+/** Mardi de la semaine de visite qui contient la date (le lundi renvoie le mardi suivant). */
+internal fun mardiDe(iso: String): String {
+    val c = cal(iso)
+    val d = c.get(Calendar.DAY_OF_WEEK)
+    val delta = when (d) {
+        Calendar.MONDAY -> 1
+        Calendar.SUNDAY -> -5
+        else -> -(d - Calendar.TUESDAY)
+    }
+    c.add(Calendar.DAY_OF_MONTH, delta)
+    return iso(c)
+}
+
+internal fun semaineLabel(iso: String): String {
+    val m = mardiDe(iso)
+    val c = cal(m); c.add(Calendar.DAY_OF_MONTH, 5)
+    val dim = iso(c)
+    return "Semaine du mar. ${m.substring(8, 10)}/${m.substring(5, 7)} au dim. ${dim.substring(8, 10)}/${dim.substring(5, 7)}/${dim.substring(0, 4)}"
+}
+
+private fun MainActivity.creerVisite(mardi: String) {
+    if (db.all("visites").any { mardiDe(it.str("date_visite")) == mardi }) {
+        visiteScreen(db.all("visites").first { mardiDe(it.str("date_visite")) == mardi }.str("id")); return
+    }
+    val v = JSONObject().apply {
+        put("id", newId()); put("assemblee_id", s.assembleeId); put("date_visite", mardi)
+        put("items", JSONObject()); put("notes", JSONObject.NULL); put("deleted_at", JSONObject.NULL)
+    }
+    db.save("visites", v, true)
+    syncSoon()
+    visiteScreen(v.str("id"))
+}
+
+private fun MainActivity.choisirSemaine() {
+    val today = Calendar.getInstance()
+    val debut = cal(mardiDe(iso(today))).apply { add(Calendar.DAY_OF_MONTH, -14) }
+    val mardis = ArrayList<String>()
+    for (i in 0 until 30) { mardis.add(iso(debut)); debut.add(Calendar.DAY_OF_MONTH, 7) }
+    val items = mardis.map { semaineLabel(it) } + "Autre semaine (ouvrir le calendrier)…"
+    AlertDialog.Builder(this).setTitle("Semaine de la visite (mardi au dimanche)")
+        .setItems(items.toTypedArray()) { _, i ->
+            if (i < mardis.size) creerVisite(mardis[i])
+            else DatePickerDialog(this, { _, y, mo, d ->
+                creerVisite(mardiDe(String.format("%04d-%02d-%02d", y, mo + 1, d)))
+            }, today.get(Calendar.YEAR), today.get(Calendar.MONTH), today.get(Calendar.DAY_OF_MONTH)).show()
+        }
+        .setNegativeButton("Annuler", null).show()
 }
