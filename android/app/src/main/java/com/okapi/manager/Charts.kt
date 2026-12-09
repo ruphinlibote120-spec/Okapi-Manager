@@ -24,9 +24,23 @@ class BarChart(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
+    private var sel = -1
+
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
         setMeasuredDimension(width, (190 * d).toInt())
+    }
+
+    override fun performClick(): Boolean { super.performClick(); return true }
+
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.action == android.view.MotionEvent.ACTION_UP) {
+            val n = labels.size.coerceAtLeast(1)
+            val i = (((e.x - 4 * d) / ((width - 8 * d) / n)).toInt()).coerceIn(0, n - 1)
+            sel = if (sel == i) -1 else i
+            invalidate(); performClick()
+        }
+        return e.action == android.view.MotionEvent.ACTION_DOWN || e.action == android.view.MotionEvent.ACTION_UP
     }
 
     private fun fmt(v: Float) = if (v == Math.floor(v.toDouble()).toFloat()) v.toInt().toString() else String.format("%.1f", v)
@@ -45,7 +59,10 @@ class BarChart(
 
         paint.color = Ui.LINE
         paint.strokeWidth = 1f * d
+        for (g in 1..3) { val gy = bottom - (bottom - top) * g / 3f; paint.alpha = 90; c.drawLine(left, gy, right, gy, paint) }
+        paint.alpha = 255
         c.drawLine(left, bottom, right, bottom, paint)
+        if (sel in 0 until n) { paint.color = Ui.GL; c.drawRoundRect(RectF(left + slot * sel, top - 6 * d, left + slot * (sel + 1), bottom + 20 * d), 6 * d, 6 * d, paint) }
 
         txt.textSize = 9.5f * d
         for (i in 0 until n) {
@@ -65,7 +82,19 @@ class BarChart(
             txt.textSize = 9.5f * d
             c.drawText(labels[i], left + slot * i + slot / 2, bottom + 14 * d, txt)
         }
-        if (legend.isNotEmpty()) {
+        if (sel in 0 until n) {
+            val parts = series.indices.mapNotNull { si -> series[si].getOrNull(sel)?.let { v -> (if (legend.isNotEmpty()) legend.getOrNull(si) + " " else "") + fmt(v) } }
+            val t = labels[sel] + " : " + (if (parts.isEmpty()) "—" else parts.joinToString(" · "))
+            txt.textSize = 11f * d; txt.textAlign = Paint.Align.LEFT
+            val tw = txt.measureText(t) + 16 * d
+            val tx = (left + slot * sel + slot / 2 - tw / 2).coerceIn(left, right - tw)
+            paint.color = Ui.INK
+            c.drawRoundRect(RectF(tx, 2 * d, tx + tw, 22 * d), 8 * d, 8 * d, paint)
+            txt.color = Ui.CARD
+            c.drawText(t, tx + 8 * d, 16.5f * d, txt)
+            txt.textAlign = Paint.Align.CENTER
+        }
+        if (legend.isNotEmpty() && sel < 0) {
             var x = left + 2 * d
             txt.textAlign = Paint.Align.LEFT
             txt.textSize = 10f * d

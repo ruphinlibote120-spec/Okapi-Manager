@@ -61,6 +61,7 @@ internal fun MainActivity.personRow(
         text = ini; textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
         setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
         background = bg(Ui.AVATARS[Math.abs(p.str("id").hashCode()) % Ui.AVATARS.size], 24)
+        Photos.bitmap(p)?.let { b -> text = ""; background = Photos.round(this@personRow, b) }
     }
     row.addView(av, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(12) })
     val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
@@ -172,13 +173,13 @@ internal fun MainActivity.dashboardScreen() {
         hero.setPadding(dp(18), dp(18), dp(18), dp(18))
         hero.addView(Ring(this, pctRecus, Ui.AMBER, Color.parseColor("#33FFFFFF"), "reçus", Color.WHITE))
         val hc = LinearLayout(this); hc.orientation = LinearLayout.VERTICAL
-        hc.addView(TextView(this).apply { text = "Rapports de ${Labels.moisLong(m).lowercase()}"; textSize = 13f; setTextColor(Color.parseColor("#B9D6CC")) })
+        hc.addView(TextView(this).apply { text = "Rapports de ${Labels.moisLong(m).lowercase()}"; textSize = 13f; setTextColor(Color.parseColor("#CFE0FA")) })
         hc.addView(TextView(this).apply { text = "$remis sur ${membres.size}"; textSize = 26f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
         hc.addView(TextView(this).apply {
             text = if (membres.size - remis == 0) "Tous les rapports sont reçus" else "${membres.size - remis} rapport(s) manquant(s)"
             textSize = 13.5f; setTextColor(if (membres.size - remis == 0) Color.parseColor("#BFE8D4") else Color.parseColor("#FFD58A"))
         })
-        hc.addView(TextView(this).apply { text = "Participation : $taux %"; textSize = 13f; setTextColor(Color.parseColor("#B9D6CC")) },
+        hc.addView(TextView(this).apply { text = "Participation : $taux %"; textSize = 13f; setTextColor(Color.parseColor("#CFE0FA")) },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
         hero.addView(hc, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
         c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })

@@ -16,7 +16,77 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
 
-internal fun MainActivity.ok(msg: String = "✓ Enregistré") = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+internal fun MainActivity.haptic(v: View? = null) {
+    if (!getSharedPreferences("ui", 0).getBoolean("haptic", true)) return
+    (v ?: window.decorView).performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+}
+
+internal fun MainActivity.ok(msg: String = "✓ Enregistré") {
+    haptic()
+    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
+
+// ---------------------------------------------------------------- photos
+
+object Photos {
+    private val cache = HashMap<String, android.graphics.Bitmap?>()
+    fun bitmap(p: JSONObject): android.graphics.Bitmap? {
+        val s = p.optString("photo", "")
+        if (s.isBlank() || p.isNull("photo")) return null
+        val key = p.optString("id") + s.length
+        return cache.getOrPut(key) {
+            try { val b = android.util.Base64.decode(s, android.util.Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) } catch (_: Exception) { null }
+        }
+    }
+    fun round(ctx: android.content.Context, b: android.graphics.Bitmap): android.graphics.drawable.Drawable =
+        androidx.core.graphics.drawable.RoundedBitmapDrawableFactory.create(ctx.resources, b).apply { isCircular = true }
+    fun encode(ctx: android.content.Context, uri: Uri): String? = try {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+        var sample = 1
+        while (o.outWidth / (sample * 2) >= 320 && o.outHeight / (sample * 2) >= 320) sample *= 2
+        val o2 = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val src = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o2) }
+        if (src == null) null else {
+            val side = minOf(src.width, src.height)
+            val sq = android.graphics.Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+            val out = android.graphics.Bitmap.createScaledBitmap(sq, 160, 160, true)
+            val bo = java.io.ByteArrayOutputStream()
+            out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, bo)
+            android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
+        }
+    } catch (_: Exception) { null }
+}
+
+internal fun MainActivity.choisirPhoto(done: (String?) -> Unit) {
+    photoCallback = { uri -> done(if (uri == null) null else Photos.encode(this, uri)) }
+    try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 71) } catch (_: Exception) { toast("Aucune application de photos.") }
+}
+
+internal fun MainActivity.blocPhoto(c: LinearLayout, o: JSONObject) {
+    val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
+    val av = TextView(this).apply { gravity = Gravity.CENTER; textSize = 22f; setTextColor(Color.WHITE) }
+    fun draw() {
+        val b = Photos.bitmap(o)
+        if (b != null) { av.text = ""; av.background = Photos.round(this, b) }
+        else { av.text = (o.optString("nom").take(1) + o.optString("prenom").take(1)).uppercase().ifBlank { "+" }; av.background = bg(Ui.G, 40) }
+    }
+    draw()
+    row.addView(av, LinearLayout.LayoutParams(dp(72), dp(72)))
+    val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL; col.setPadding(dp(14), 0, 0, 0)
+    val ajout = TextView(this).apply { text = if (Photos.bitmap(o) == null) "Ajouter une photo" else "Changer la photo"; textSize = 14f; setTextColor(Ui.G); setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, dp(6)) }
+    ajout.setOnClickListener {
+        choisirPhoto { b64 ->
+            if (b64 != null) { o.put("photo", b64); draw(); ajout.text = "Changer la photo"; toast("Photo choisie : touchez Enregistrer.") }
+        }
+    }
+    col.addView(ajout)
+    val retire = TextView(this).apply { text = "Retirer la photo"; textSize = 13f; setTextColor(Ui.GREY); setPadding(0, dp(4), 0, dp(4)) }
+    retire.setOnClickListener { o.put("photo", JSONObject.NULL); draw(); ajout.text = "Ajouter une photo" }
+    col.addView(retire)
+    row.addView(col)
+    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+}
 
 /** Message d'état vide, centré, avec un grand symbole. */
 internal fun MainActivity.vide(p: LinearLayout, glyph: String, titre: String, sous: String = "") {

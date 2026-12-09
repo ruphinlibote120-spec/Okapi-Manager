@@ -90,6 +90,13 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    7 to listOf(
+        "Photo du proclamateur (facultative) : ajoutez-la depuis la fiche ; elle remplace les initiales dans les listes et se synchronise.",
+        "Écran de connexion refait : logo de l'application, assemblée et numéro, message de bienvenue.",
+        "Graphiques : lignes repères et valeurs au toucher d'une barre.",
+        "Réglages > Apparence : taille du texte (normale, grande, très grande) et petites vibrations.",
+        "Textes et couleurs plus cohérents d'un écran à l'autre."
+    ),
     6 to listOf(
         "PDF S-1, S-10, S-88 et S-21 refaits comme les formulaires officiels : bandeau bleu avec le code du formulaire, cases, tableaux et pied de page numéroté.",
         "S-61 : rappel de l'offrande mensuelle de 20 000 FC sous la question sur l'offrande."
@@ -97,6 +104,23 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
 )
 
 class MainActivity : AppCompatActivity() {
+
+    internal var photoCallback: ((Uri?) -> Unit)? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        val k = when (newBase.getSharedPreferences("ui", 0).getInt("taille", 0)) { 1 -> 1.15f; 2 -> 1.3f; else -> 1f }
+        if (k == 1f) { super.attachBaseContext(newBase); return }
+        val cfg = android.content.res.Configuration(newBase.resources.configuration)
+        cfg.fontScale = cfg.fontScale * k
+        super.attachBaseContext(newBase.createConfigurationContext(cfg))
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 71) { val cb = photoCallback; photoCallback = null; cb?.invoke(if (resultCode == RESULT_OK) data?.data else null) }
+    }
+
 
     internal lateinit var s: Session
     internal lateinit var db: Db
@@ -163,7 +187,7 @@ class MainActivity : AppCompatActivity() {
             background = bg(Color.parseColor("#26FFFFFF"), 20)
             setOnClickListener { goBack() }
         }
-        subView = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#B9D6CC")); maxLines = 1 }
+        subView = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#CFE0FA")); maxLines = 1 }
         titleView = TextView(this).apply {
             textSize = 22f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
             maxLines = 1
@@ -206,7 +230,7 @@ class MainActivity : AppCompatActivity() {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(0, dp(4), 0, dp(2))
-                setOnClickListener { tab = i; item.second() }
+                setOnClickListener { haptic(this); tab = i; item.second() }
             }
             val ic = NavIcon(this, i)
             val lb = TextView(this).apply { text = item.first; textSize = 10.5f; gravity = Gravity.CENTER; maxLines = 1 }
@@ -320,7 +344,7 @@ class MainActivity : AppCompatActivity() {
             b.backgroundTintList = android.content.res.ColorStateList.valueOf(Ui.GL)
             b.setTextColor(Ui.G)
         }
-        b.setOnClickListener { onClick() }
+        b.setOnClickListener { haptic(b); onClick() }
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.topMargin = dp(top)
         p.addView(b, lp)
@@ -439,17 +463,17 @@ class MainActivity : AppCompatActivity() {
             hero.orientation = LinearLayout.VERTICAL; hero.gravity = Gravity.CENTER
             hero.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.GD, Ui.G)).apply { cornerRadius = dp(24).toFloat() }
             hero.setPadding(dp(20), dp(34), dp(20), dp(30))
-            val logo = TextView(this).apply {
-                text = "O"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(Ui.G)
-                setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); background = bg(Color.WHITE, 40)
-            }
-            hero.addView(logo, LinearLayout.LayoutParams(dp(76), dp(76)))
+            val logo = android.widget.ImageView(this).apply { setImageResource(R.mipmap.ic_launcher_round); elevation = dp(6).toFloat() }
+            hero.addView(logo, LinearLayout.LayoutParams(dp(96), dp(96)))
             hero.addView(TextView(this).apply { text = "Okapi Manager"; textSize = 26f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-            hero.addView(TextView(this).apply { text = "Gestion des proclamateurs"; textSize = 14f; setTextColor(Color.parseColor("#B9D6CC")); gravity = Gravity.CENTER },
+            hero.addView(TextView(this).apply { text = "Gestion des proclamateurs"; textSize = 14f; setTextColor(Color.parseColor("#CFE0FA")); gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            hero.addView(TextView(this).apply { text = "Mangobo Okapi · n° 56 176"; textSize = 12f; setTextColor(Color.parseColor("#9DB8E3")); gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
+            text(c, "Bienvenue", 20f, true, Ui.INK, 18)
             text(c, "Connectez-vous pour retrouver les données de votre assemblée.", 14f, color = grey, top = 4)
             val email = field(c, "Adresse e-mail", s.email, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val pass = field(c, "Mot de passe", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -780,6 +804,7 @@ class MainActivity : AppCompatActivity() {
         val ro = !s.canWrite()
         screen(if (existing == null) "Nouveau proclamateur" else nomComplet(o), { listScreen() }) { c ->
             // --- identité
+            if (!ro) blocPhoto(c, o)
             val nom = field(c, "Nom *", o.str("nom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val (cl, cr) = colonnes(c)
             val postnom = field(cl, "Postnom", o.str("postnom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
@@ -1241,6 +1266,20 @@ class MainActivity : AppCompatActivity() {
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
+            val stl = spinner(ap, "Taille du texte", listOf("Normale", "Grande", "Très grande"), getSharedPreferences("ui", 0).getInt("taille", 0))
+            stl.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    if (pos != getSharedPreferences("ui", 0).getInt("taille", 0)) {
+                        getSharedPreferences("ui", 0).edit().putInt("taille", pos).apply(); recreate()
+                    }
+                }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+            val sh = android.widget.Switch(this)
+            sh.text = "Petites vibrations au toucher"
+            sh.isChecked = getSharedPreferences("ui", 0).getBoolean("haptic", true)
+            sh.setOnCheckedChangeListener { _, on -> getSharedPreferences("ui", 0).edit().putBoolean("haptic", on).apply() }
+            ap.addView(sh, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             if (s.isAdmin()) {
                 val a = card(c, 12)
                 text(a, "Assemblée", 16f, true)
