@@ -222,15 +222,18 @@ internal fun MainActivity.dashboardScreen() {
                 listOfNotNull("a participé", r?.optInt("cours_bibliques")?.takeIf { it > 0 }?.let { "$it cours" },
                     r?.optDouble("heures", 0.0)?.takeIf { it > 0 }?.let { "${fmtNum(it)} h" }).joinToString(" · ")
             val tv = text(kr, "✓ ${nomComplet(p)} — $det", 14f, top = 6)
-            tv.setOnClickListener { rapportEdit(pid, m) { dashboardScreen() } }
+            tv.setOnClickListener { rapportEdit(pid, m, { dashboardScreen() }) }
         }
         val k1 = card(c, 10)
         text(k1, "Sans rapport en ${Labels.moisLong(m).lowercase()} (${sans.size})", 15f, true)
         if (sans.isEmpty()) text(k1, "Tous les rapports sont saisis.", 13f, color = grey, top = 4)
         for (p in sans) {
             val t = text(k1, "• " + nomComplet(p), 14f, top = 6)
-            t.setOnClickListener { rapportEdit(p.str("id"), m) { dashboardScreen() } }
+            t.setOnClickListener { rapportEdit(p.str("id"), m, { dashboardScreen() }) }
         }
+        if (sans.isNotEmpty() && s.canWrite()) button(k1, "Envoyer un rappel (message)", false, 10) { partagerRappel(sans) }
+        carteAlertes(c, book, m)
+        carteAnniversaires(c)
         val irr = book.irreguliers(start, m)
         val k2 = card(c, 10)
         text(k2, "À encourager : participation irrégulière (${irr.size})", 15f, true)
