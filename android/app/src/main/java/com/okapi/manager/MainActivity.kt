@@ -71,6 +71,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules).",
         "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement.",
         "Liste des proclamateurs : choix de la présentation (ordre alphabétique avec lettres, par prénom, par groupe, par fonction, ancienneté de baptême, âge).",
+        "Sexe attribué à chaque proclamateur ; ancien et assistant réservés aux frères ; filtres Hommes et Femmes.",
         "Visite du responsable de circonscription : on choisit une semaine entière, du mardi au dimanche.",
         "Nouvelle icône de l'application (KGN, Mangobo Okapi, 56 176)."
     )
@@ -604,7 +605,9 @@ class MainActivity : AppCompatActivity() {
         "inactifs" to "Inactifs (6 mois sans activité)",
         "deplaces" to "Déplacés",
         "decedes" to "Décédés",
-        "tous" to "Tous"
+        "hommes" to "Hommes (frères)",
+    "femmes" to "Femmes (sœurs)",
+    "tous" to "Tous"
     )
 
     internal var fTri = "nom"
@@ -649,6 +652,8 @@ class MainActivity : AppCompatActivity() {
                     "special" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "pionnier_special" }
                     "miss" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "missionnaire" }
                     "inactifs" -> rows.filter { it.str("statut") == "membre" && !book.actifSixMois(it.str("id"), ref) }
+                    "hommes" -> rows.filter { it.str("statut") == "membre" && it.str("sexe") == "M" }
+                    "femmes" -> rows.filter { it.str("statut") == "membre" && it.str("sexe") == "F" }
                     "deplaces" -> rows.filter { it.str("statut") == "deplace" }
                     "decedes" -> rows.filter { it.str("statut") == "decede" }
                     else -> rows
@@ -745,7 +750,15 @@ class MainActivity : AppCompatActivity() {
             val esKeys = Labels.esperances.keys.toList()
             val esp = spinner(c, "Autre brebis ou oint", Labels.esperances.values.toList(), esKeys.indexOf(o.str("esperance")).coerceAtLeast(0))
             val prKeys = Labels.privileges.keys.toList()
-            val priv = spinner(c, "Ancien ou assistant", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
+            val priv = spinner(c, "Ancien ou assistant (frères seulement)", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
+            fun appliquerSexe() {
+                if (sexeKeys[sexe.selectedItemPosition] == "F") { priv.setSelection(0); priv.isEnabled = false } else priv.isEnabled = !ro
+            }
+            appliquerSexe()
+            sexe.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { appliquerSexe() }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
             val seKeys = Labels.services.keys.toList()
             val serv = spinner(c, "Pionnier ou missionnaire", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
             val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
@@ -782,7 +795,7 @@ class MainActivity : AppCompatActivity() {
                     put("sexe", sexeKeys[sexe.selectedItemPosition])
                     put("date_naissance", naiss.text.toString()); put("date_bapteme", bapt.text.toString())
                     o.put("esperance", esKeys[esp.selectedItemPosition])
-                    put("privilege", prKeys[priv.selectedItemPosition])
+                    put("privilege", if (sexeKeys[sexe.selectedItemPosition] == "F") "" else prKeys[priv.selectedItemPosition])
                     o.put("service", seKeys[serv.selectedItemPosition])
                     put("groupe_id", gIds[groupe.selectedItemPosition])
                     o.put("statut", stKeys[statut.selectedItemPosition])
@@ -1146,7 +1159,11 @@ class MainActivity : AppCompatActivity() {
             for (i in 0 until arr.length()) {
                 val p = arr.getJSONObject(i)
                 val key = (p.getString("n") + "|" + p.getString("po") + "|" + p.getString("pr")).lowercase()
-                if (key in existants) continue
+                if (key in existants) {
+                    val ex = db.all("proclamateurs").firstOrNull { (it.str("nom") + "|" + it.str("postnom") + "|" + it.str("prenom")).lowercase() == key }
+                    if (ex != null && ex.str("sexe").isBlank() && p.getString("sx").isNotBlank()) { ex.put("sexe", p.getString("sx")); db.save("proclamateurs", ex, true) }
+                    continue
+                }
                 db.save("proclamateurs", JSONObject().apply {
                     put("id", newId()); put("assemblee_id", s.assembleeId)
                     put("nom", p.getString("n")); put("postnom", nv(p.getString("po"))); put("prenom", nv(p.getString("pr")))
