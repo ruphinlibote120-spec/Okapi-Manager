@@ -192,7 +192,7 @@ internal fun MainActivity.exporterExcel() {
         sb.append("Prénom;Nom;Postnom;Sexe;Groupe;Ancien/Assistant;Service;Baptisé;Naissance;Baptême;Téléphone;Adresse;Situation;Notes\n")
         for (p in pr) sb.append(listOf(p.str("prenom"), p.str("nom"), p.str("postnom"), Labels.sexes[p.str("sexe")] ?: "", groupName(p.str("groupe_id")),
             Labels.privileges[p.str("privilege")] ?: "", if (p.str("service") == "aucun") "" else Labels.services[p.str("service")] ?: "",
-            if (p.str("date_bapteme").isBlank()) "Non" else "Oui", p.str("date_naissance"), p.str("date_bapteme"), p.str("telephone"), p.str("adresse"),
+            if (p.str("date_bapteme").isBlank()) "Non" else "Oui", jjmmaaaa(p.str("date_naissance")), jjmmaaaa(p.str("date_bapteme")), p.str("telephone"), p.str("adresse"),
             Labels.statuts[p.str("statut")] ?: "", p.str("notes")).joinToString(";") { csv(it) }).append("\n")
         f1.writeText(sb.toString())
         val f2 = File(dir, "Rapports.csv")

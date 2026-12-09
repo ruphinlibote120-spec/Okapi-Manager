@@ -285,6 +285,12 @@ internal fun MainActivity.dashboardScreen() {
 
 private val JOURS = listOf("dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.")
 
+/** Affichage jour/mois/année (la base garde le format AAAA-MM-JJ). */
+internal fun jjmmaaaa(iso: String): String =
+    if (iso.length >= 10 && iso[4] == '-') "${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}" else iso
+
+internal fun android.widget.EditText.isoDate(): String = (tag as? String) ?: ""
+
 internal fun dateFr(iso: String): String {
     if (iso.length < 10) return iso
     val c = Calendar.getInstance()
@@ -369,7 +375,7 @@ private fun MainActivity.presenceDialog(ex: JSONObject?) {
     val sp = spinner(box, "Type de réunion", listOf("Réunion de semaine", "Réunion de week-end"),
         if (ex != null) (if (ex.str("type") == "weekend") 1 else 0) else if (weekendOf(today)) 1 else 0)
     if (ex == null) date.addTextChangedListener(object : android.text.TextWatcher {
-        override fun afterTextChanged(e: android.text.Editable?) { sp.setSelection(if (weekendOf(e?.toString() ?: "")) 1 else 0) }
+        override fun afterTextChanged(e: android.text.Editable?) { sp.setSelection(if (weekendOf(date.isoDate())) 1 else 0) }
         override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
         override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
     })
@@ -377,7 +383,7 @@ private fun MainActivity.presenceDialog(ex: JSONObject?) {
     val b = AlertDialog.Builder(this).setTitle(if (ex == null) "Nouvelle réunion" else "Modifier la réunion")
         .setView(android.widget.ScrollView(this).apply { addView(box) })
         .setPositiveButton("Enregistrer") { _, _ ->
-            val d = date.text.toString()
+            val d = date.isoDate()
             val a = n.text.toString().toIntOrNull()
             if (d.length != 10 || a == null) { toast("Indiquez la date et l'assistance."); return@setPositiveButton }
             val o = ex ?: JSONObject().apply { put("id", newId()); put("assemblee_id", s.assembleeId) }
