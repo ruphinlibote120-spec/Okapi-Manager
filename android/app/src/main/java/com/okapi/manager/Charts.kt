@@ -143,30 +143,80 @@ class PdfBuilder {
     private val pw = 595
     private val ph = 842
     private val m = 40f
-    private val pTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 17f; typeface = Typeface.DEFAULT_BOLD }
-    private val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f }
-    private val pBold = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD }
-    private val pLine = Paint().apply { strokeWidth = 0.7f; color = Color.GRAY }
+    var footer = ""
+    private val blue = Color.parseColor("#1250A8")
+    private val pale = Color.parseColor("#E3ECF8")
+    private val pTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15f; typeface = Typeface.DEFAULT_BOLD; color = Color.WHITE }
+    private val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f; color = Color.rgb(20, 28, 46) }
+    private val pBold = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; color = Color.rgb(20, 28, 46) }
+    private val pSmall = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8f; color = Color.rgb(95, 107, 128) }
+    private val pLine = Paint().apply { strokeWidth = 0.7f; color = Color.rgb(150, 160, 178) }
+    private val pFrame = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.8f; color = Color.rgb(110, 122, 142) }
+
+    private fun closePage() {
+        val p = page ?: return
+        val cv = canvas!!
+        cv.drawLine(m, ph - 30f, pw - m, ph - 30f, pLine)
+        cv.drawText(footer.ifBlank { "Okapi Manager" } + " · généré par Okapi Manager", m, ph - 18f, pSmall)
+        val num = "Page $n"
+        cv.drawText(num, pw - m - pSmall.measureText(num), ph - 18f, pSmall)
+        doc.finishPage(p)
+    }
 
     private fun newPage() {
-        page?.let { doc.finishPage(it) }
+        closePage()
         n++
         page = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, n).create())
         canvas = page!!.canvas
-        y = m + 8
+        y = m
     }
 
     private fun ensure(h: Float) {
-        if (page == null || y + h > ph - m) newPage()
+        if (page == null || y + h > ph - m - 10) newPage()
     }
 
-    fun title(t: String) {
-        ensure(30f)
-        canvas!!.drawText(t, m, y + 14, pTitle)
-        y += 30
+    /** Bandeau d'en-tête façon formulaire : code du formulaire à droite, titre à gauche. */
+    fun header(form: String, titre: String, sous: String = "") {
+        ensure(60f)
+        val cv = canvas!!
+        cv.drawRect(m, y, pw - m, y + 46, Paint().apply { color = blue })
+        cv.drawText(titre, m + 10, y + 20, pTitle)
+        if (sous.isNotBlank()) cv.drawText(sous, m + 10, y + 36, Paint(pTitle).apply { textSize = 9.5f; typeface = Typeface.DEFAULT })
+        val f = Paint(pTitle).apply { textSize = 20f }
+        cv.drawText(form, pw - m - 10 - f.measureText(form), y + 30, f)
+        y += 58
     }
+
+    fun title(t: String) { header("", t) }
 
     fun space(h: Float = 8f) { y += h }
+
+    fun section(t: String) {
+        ensure(26f)
+        canvas!!.drawRect(m, y, pw - m, y + 20, Paint().apply { color = pale })
+        canvas!!.drawText(t, m + 6, y + 14, Paint(pBold).apply { color = blue })
+        y += 26
+    }
+
+    /** Cases à deux colonnes : petite étiquette, valeur en gras. */
+    fun fields(items: List<Pair<String, String>>) {
+        val w = (pw - 2 * m) / 2
+        var i = 0
+        while (i < items.size) {
+            ensure(34f)
+            for (j in 0..1) {
+                val it = items.getOrNull(i + j) ?: continue
+                val x = m + j * w
+                canvas!!.drawRect(x, y, x + w, y + 32, pFrame)
+                canvas!!.drawText(it.first, x + 5, y + 10, pSmall)
+                var v = it.second
+                while (pBold.measureText(v) > w - 10 && v.length > 2) v = v.dropLast(1)
+                canvas!!.drawText(v, x + 5, y + 24, pBold)
+            }
+            y += 32; i += 2
+        }
+        y += 8
+    }
 
     fun text(t: String, bold: Boolean = false) {
         val p = if (bold) pBold else pText
@@ -182,14 +232,14 @@ class PdfBuilder {
     }
 
     fun line(label: String, value: String) {
-        ensure(16f)
-        canvas!!.drawText(label, m, y + 11, pText)
-        canvas!!.drawText(value, pw - m - pBold.measureText(value), y + 11, pBold)
-        canvas!!.drawLine(m, y + 14, pw - m, y + 14, pLine)
-        y += 18
+        ensure(22f)
+        canvas!!.drawText(label, m + 2, y + 13, pText)
+        canvas!!.drawText(value, pw - m - 2 - pBold.measureText(value), y + 13, pBold)
+        canvas!!.drawLine(m, y + 18, pw - m, y + 18, pLine)
+        y += 22
     }
 
-    fun table(headers: List<String>, rows: List<List<String>>, widths: List<Float>? = null) {
+    fun table(headers: List<String>, rows: List<List<String>>, widths: List<Float>? = null, boldLast: Boolean = false) {
         val total = pw - 2 * m
         val w = widths ?: List(headers.size) { 1f }
         val sum = w.sum()
@@ -197,26 +247,39 @@ class PdfBuilder {
         var acc = m
         for (x in w) { xs.add(acc); acc += total * x / sum }
         xs.add(pw - m)
-        fun row(cells: List<String>, bold: Boolean, h: Float) {
-            ensure(h)
+        fun wrap(t: String, p: Paint, cw: Float): List<String> {
+            val out = ArrayList<String>(); var cur = ""
+            for (word in t.split(" ")) {
+                val test = if (cur.isEmpty()) word else "$cur $word"
+                if (p.measureText(test) > cw && cur.isNotEmpty()) { out.add(cur); cur = word } else cur = test
+            }
+            out.add(cur); return out
+        }
+        fun row(cells: List<String>, bold: Boolean, shade: Int?) {
             val p = if (bold) pBold else pText
-            canvas!!.drawRect(m, y, pw - m, y + h, Paint().apply { style = Paint.Style.STROKE; strokeWidth = 0.7f; color = Color.GRAY })
+            val lines = cells.indices.map { wrap(cells[it], p, xs[it + 1] - xs[it] - 8) }
+            val h = maxOf(20f, lines.maxOf { it.size } * 12f + 8f)
+            ensure(h)
+            if (shade != null) canvas!!.drawRect(m, y, pw - m, y + h, Paint().apply { color = shade })
+            canvas!!.drawRect(m, y, pw - m, y + h, pFrame)
             for (i in cells.indices) {
                 if (i > 0) canvas!!.drawLine(xs[i], y, xs[i], y + h, pLine)
-                var t = cells[i]
-                val cw = xs[i + 1] - xs[i] - 8
-                while (p.measureText(t) > cw && t.length > 2) t = t.dropLast(1)
-                canvas!!.drawText(t, xs[i] + 4, y + h / 2 + 4, p)
+                val ls = lines[i]
+                var ty = y + (h - ls.size * 12f) / 2 + 9
+                for (l in ls) {
+                    val x = if (i == 0) xs[i] + 4 else xs[i] + (xs[i + 1] - xs[i] - p.measureText(l)) / 2
+                    canvas!!.drawText(l, x, ty, p); ty += 12f
+                }
             }
             y += h
         }
-        row(headers, true, 22f)
-        for (r in rows) row(r, false, 20f)
-        y += 6
+        row(headers, true, pale)
+        for ((i, r) in rows.withIndex()) row(r, boldLast && i == rows.size - 1, if (boldLast && i == rows.size - 1) pale else null)
+        y += 8
     }
 
     fun save(file: File) {
-        page?.let { doc.finishPage(it) }
+        closePage(); page = null
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { doc.writeTo(it) }
         doc.close()

@@ -330,10 +330,11 @@ internal fun MainActivity.reunionsScreen() {
 private fun MainActivity.exportS88(start: Int) {
     val book = Book(db)
     val b = PdfBuilder()
-    b.title("RELEVÉ DE L'ASSISTANCE AUX RÉUNIONS DE L'ASSEMBLÉE (S-88)")
-    b.line("Assemblée", s.assembleeNom)
-    b.line("Année de service", anneeLabel(start))
-    b.space(8f)
+    b.footer = "Assemblée ${s.assembleeNom}"
+    b.header("S-88", "RELEVÉ DE L'ASSISTANCE AUX RÉUNIONS", "Assemblée locale")
+    b.fields(listOf("Assemblée" to s.assembleeNom, "Année de service" to anneeLabel(start),
+        "Ville / Province" to listOf(s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "—" }, "Numéro de l'assemblée" to s.aNumero.ifBlank { "—" }))
+    b.section("Réunion de semaine et réunion de week-end")
     val rows = ArrayList<List<String>>()
     for (m in serviceMonths(start)) {
         val a = book.reunion(m, "semaine"); val w = book.reunion(m, "weekend")
@@ -344,7 +345,8 @@ private fun MainActivity.exportS88(start: Int) {
     val t = book.s10(start)
     rows.add(listOf("Moyenne annuelle", "", "", (t.moyenneSemaine ?: "").toString(), "", "", (t.moyenneWeekend ?: "").toString()))
     b.table(listOf("Mois", "Sem. : réunions", "Sem. : total", "Sem. : moyenne", "W-E : réunions", "W-E : total", "W-E : moyenne"), rows,
-        listOf(1.6f, 1f, 1f, 1.1f, 1f, 1f, 1.1f))
+        listOf(1.6f, 1f, 1f, 1.1f, 1f, 1f, 1.1f), boldLast = true)
+    b.text("Moyenne annuelle = somme des moyennes mensuelles divisée par 12 (reportée dans le S-10).")
     sharePdf(b, "S-88 ${anneeLabel(start)}")
 }
 
@@ -423,14 +425,11 @@ internal fun MainActivity.s1Screen() {
 
         button(c, "Exporter le S-1 en PDF", true, 14) {
             val b = PdfBuilder()
-            b.title("ACTIVITÉ DE PRÉDICATION ET ASSISTANCE AUX RÉUNIONS")
-            b.text("DE L'ASSEMBLÉE LOCALE", true)
-            b.space(6f)
-            b.line("Assemblée", s.assembleeNom)
-            b.line("Ville / Province", loc.ifBlank { "—" })
-            b.line("Numéro de l'assemblée", s.aNumero.ifBlank { "—" })
-            b.line("Rapport de", Labels.moisLong(moisCourant))
-            b.space(10f)
+            b.footer = "Assemblée ${s.assembleeNom}"
+            b.header("S-1", "ACTIVITÉ DE PRÉDICATION ET ASSISTANCE AUX RÉUNIONS", "Rapport mensuel de l'assemblée locale")
+            b.fields(listOf("Assemblée" to s.assembleeNom, "Rapport de" to Labels.moisLong(moisCourant),
+                "Ville / Province" to loc.ifBlank { "—" }, "Numéro de l'assemblée" to s.aNumero.ifBlank { "—" }))
+            b.section("Activité de prédication")
             b.table(
                 listOf("", "Nombre de fiches d'activité", "Cours bibliques", "Heures"),
                 listOf(
@@ -439,9 +438,11 @@ internal fun MainActivity.s1Screen() {
                     listOf("Pionniers permanents", "${o.permFiches}", "${o.permCours}", fmtNum(o.permHeures))
                 ), listOf(2.2f, 2f, 1.5f, 1.2f)
             )
+            b.section("Assemblée")
             b.line("Proclamateurs actifs", "${o.actifs}")
             b.line("Assistance moyenne à la réunion de week-end", o.assistanceWeekend?.toString() ?: "—")
             b.space(8f)
+            b.section("Suivis à part")
             b.text("Suivis à part : pionniers spéciaux ${o.specFiches} fiche(s), ${o.specCours} cours, ${fmtNum(o.specHeures)} h ; missionnaires ${o.missFiches} fiche(s), ${o.missCours} cours, ${fmtNum(o.missHeures)} h.")
             sharePdf(b, "S-1 ${Labels.moisLong(moisCourant)}")
         }
@@ -479,20 +480,23 @@ internal fun MainActivity.s10Screen() {
 
         button(c, "Exporter le S-10 en PDF", true, 14) {
             val b = PdfBuilder()
-            b.title("RAPPORT D'ANALYSE DE L'ASSEMBLÉE LOCALE")
-            b.line("Assemblée", s.assembleeNom)
-            b.line("Ville / Province", listOf(s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "—" })
-            b.line("Numéro de l'assemblée", s.aNumero.ifBlank { "—" })
-            b.line("Année de service", anneeLabel(anneeS10))
-            b.space(8f)
+            b.footer = "Assemblée ${s.assembleeNom}"
+            b.header("S-10", "RAPPORT D'ANALYSE DE L'ASSEMBLÉE LOCALE", "Année de service ${anneeLabel(anneeS10)}")
+            b.fields(listOf("Assemblée" to s.assembleeNom, "Année de service" to anneeLabel(anneeS10),
+                "Ville / Province" to listOf(s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "—" }, "Numéro de l'assemblée" to s.aNumero.ifBlank { "—" }))
+            b.section("Assistance moyenne aux réunions")
             b.line("Assistance moyenne — réunion de week-end", t.moyenneWeekend?.toString() ?: "—")
             b.line("Assistance moyenne — réunion de semaine", t.moyenneSemaine?.toString() ?: "—")
+            b.space(6f)
+            b.section("Proclamateurs")
             b.line("Proclamateurs actifs", "${t.actifs}")
             b.line("Proclamateurs inactifs", "${t.inactifs}")
             b.line("Proclamateurs redevenus actifs", "${t.redevenus}")
             b.line("Proclamateurs sourds (langue des signes)", "${t.sourds}")
             b.line("Proclamateurs aveugles", "${t.aveugles}")
             b.line("Proclamateurs dans des lieux de privation de liberté", "${t.prives}")
+            b.space(6f)
+            b.section("Territoires")
             b.line("Nombre de territoires", if (s.terrTotal >= 0) s.terrTotal.toString() else "—")
             b.line("Territoires non travaillés", if (s.terrNon >= 0) s.terrNon.toString() else "—")
             b.line("La filiale peut envoyer des groupes", when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." })
@@ -679,6 +683,7 @@ internal fun MainActivity.visiteScreen(id: String) {
         val keys = listOf("", "oui", "non", "so")
         for ((key, label) in S61_PAGE2) {
             text(k2, label, 13.5f, top = 12)
+            if (key == "q_offrande") text(k2, "Rappel : l'approbation permanente prévoit une offrande mensuelle de 20 000 FC.", 12f, color = Ui.GREY, top = 2)
             val sp = spinner(k2, "", listOf("— non répondu", "Oui", "Non", "S.o."), keys.indexOf(items.optString("q:$key")).coerceAtLeast(0))
             sp.isEnabled = !ro
             sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
