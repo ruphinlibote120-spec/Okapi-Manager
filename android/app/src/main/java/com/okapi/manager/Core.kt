@@ -18,7 +18,7 @@ import java.util.UUID
 object Config {
     const val SUPABASE_URL = "https://yzrfgvvncxnzdomcgrcs.supabase.co"
     const val SUPABASE_KEY = "sb_publishable_mL05J7ceORgyGWS7NdAorA_FftpHIsB"
-    const val RELEASES_API = "https://api.github.com/repos/ruphinlibote120-spec/OkapiManager/releases/latest"
+    const val RELEASES_API = "https://api.github.com/repos/ruphinlibote120-spec/Okapi-Manager/releases/latest"
     const val SCHEMA = "okapi"
 }
 
@@ -47,7 +47,8 @@ object Labels {
     val roles = linkedMapOf(
         "admin" to "Administrateur",
         "secretaire" to "Secrétaire",
-        "lecteur" to "Lecteur (consultation)"
+        "lecteur" to "Lecteur (consultation)",
+        "surveillant" to "Surveillant de groupe"
     )
     val sexes = linkedMapOf("" to "—", "M" to "Homme", "F" to "Femme")
     val mois = listOf(
@@ -103,8 +104,21 @@ class Session(ctx: Context) {
     fun setCursor(t: String, v: String) = p.edit().putString("c2_$t", v).apply()
     fun loggedIn() = access.isNotEmpty() && userId.isNotEmpty()
     fun canWrite() = role == "admin" || role == "secretaire"
+    fun canWriteRapports() = canWrite() || role == "surveillant"
+    var groupeId: String get() = p.getString("gid", "") ?: ""; set(v) = p.edit().putString("gid", v).apply()
     fun isAdmin() = role == "admin"
     fun clear() = p.edit().clear().apply()
+}
+
+/** Deux versions d'une ligne sont-elles identiques (hors champs techniques) ? */
+fun sameRow(a: JSONObject, b: JSONObject): Boolean {
+    val skip = setOf("updated_at", "updated_by")
+    val keys = (a.keys().asSequence() + b.keys().asSequence()).toSet() - skip
+    return keys.all { k ->
+        val x = if (a.isNull(k)) "null" else a.opt(k).toString()
+        val y = if (b.isNull(k)) "null" else b.opt(k).toString()
+        x == y || (x.toDoubleOrNull() != null && x.toDoubleOrNull() == y.toDoubleOrNull())
+    }
 }
 
 class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 3) {
@@ -311,12 +325,13 @@ class Api(private val s: Session) {
     fun loadMembership(): Boolean {
         val r = select(
             "membres_app",
-            "select=assemblee_id,role,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale)&user_id=eq.${s.userId}&limit=1"
+            "select=assemblee_id,role,groupe_id,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale)&user_id=eq.${s.userId}&limit=1"
         )
         if (r.length() == 0) return false
         val m = r.getJSONObject(0)
         s.assembleeId = m.getString("assemblee_id")
         s.role = m.getString("role")
+        s.groupeId = m.str("groupe_id")
         val a = m.optJSONObject("assemblees")
         s.assembleeNom = a?.optString("nom") ?: ""
         s.aVille = a?.str("ville") ?: ""
@@ -348,10 +363,18 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
 
     private val lock = Any()
 
+    /** Lignes modifiées ici ET ailleurs depuis la dernière synchronisation : (table, id). */
+    val conflicts = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+
+    private fun plusRecent(remote: String, base: String): Boolean = try {
+        java.time.OffsetDateTime.parse(remote).isAfter(java.time.OffsetDateTime.parse(base))
+    } catch (e: Exception) { remote > base }
+
     /** Envoie les modifications locales puis récupère celles des autres. Retourne un message d'erreur ou null. */
     fun run(): String? = synchronized(lock) {
         if (!s.loggedIn() || s.assembleeId.isEmpty()) return null
         try {
+            conflicts.clear()
             for (t in Db.TABLES) push(t)
             for (t in Db.TABLES) pull(t)
             s.lastSync = System.currentTimeMillis()
@@ -368,13 +391,25 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
     private fun push(t: String) {
         val rows = db.dirtyRows(t)
         if (rows.isEmpty()) return
-        for (chunk in rows.chunked(200)) {
+        for (chunk in rows.chunked(100)) {
+            val remote = HashMap<String, JSONObject>()
+            val ids = chunk.joinToString(",") { it.getString("id") }
+            val got = api.select(t, "select=*&id=in.($ids)")
+            for (i in 0 until got.length()) remote[got.getJSONObject(i).getString("id")] = got.getJSONObject(i)
             val arr = JSONArray()
             for (r in chunk) {
+                val rem = remote[r.getString("id")]
+                if (rem != null && !sameRow(r, rem)) {
+                    val base = r.optString("updated_at", "")
+                    if (base.isEmpty() || plusRecent(rem.optString("updated_at"), base)) {
+                        conflicts.add(t to r.getString("id")); continue
+                    }
+                }
                 val c = JSONObject(r.toString())
                 c.remove("updated_at"); c.remove("updated_by")
                 arr.put(c)
             }
+            if (arr.length() == 0) continue
             val back = api.upsert(t, arr)
             for (i in 0 until back.length()) db.save(t, back.getJSONObject(i), false)
         }

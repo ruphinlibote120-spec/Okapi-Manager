@@ -129,9 +129,10 @@ internal fun MainActivity.boutonsContact(p: LinearLayout, tel: android.widget.Ed
 
 internal fun MainActivity.partagerRappel(sans: List<JSONObject>) {
     val mois = Labels.moisLong(moisCourant).lowercase()
-    val msg = "Bonjour, nous rassemblons les rapports de prédication de $mois. Merci de me remettre le vôtre dès que possible. " +
+    val msg = "Bonjour, nous rassemblons les rapports de prédication de $mois. Merci de me répondre avec ce modèle :\n\n" +
+        "Participé à la prédication : oui / non\nHeures (si pionnier) : \nCours bibliques : \nPionnier auxiliaire : oui / non\n\n" +
         "— Secrétaire, assemblée ${s.assembleeNom}"
-    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "Envoyer le rappel (${sans.size} personne(s))"))
+    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg), "Envoyer le modèle (${sans.size} personne(s))"))
 }
 
 // ---------------------------------------------------------------- anniversaires
