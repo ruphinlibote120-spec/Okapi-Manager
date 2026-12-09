@@ -92,7 +92,8 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
     ),
     9 to listOf(
         "Nouvelle icône de l'application : sobre, avec KGN, Mangobo Okapi et le numéro 56 176 (version monochrome pour les icônes thématiques d'Android 13 et plus).",
-        "Toutes les dates se saisissent et s'affichent au format jour/mois/année (le calendrier enregistre la date sans changer vos données)."
+        "Toutes les dates se saisissent et s'affichent au format jour/mois/année (le calendrier enregistre la date sans changer vos données).",
+        "Correction : la barre de recherche ne chevauche plus le sélecteur de mois."
     ),
     8 to listOf(
         "Sauvegarde automatique chaque semaine dans le cloud, avec restauration (Réglages > Sauvegardes dans le cloud).",
@@ -1159,7 +1160,7 @@ class MainActivity : AppCompatActivity() {
         r.addView(prev, LinearLayout.LayoutParams(dp(52), dp(48)))
         r.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
         r.addView(next, LinearLayout.LayoutParams(dp(52), dp(48)))
-        c.addView(r, LinearLayout.LayoutParams(-1, -2))
+        c.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(4) })
     }
 
     internal var rQuery = ""
