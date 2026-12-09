@@ -3,6 +3,7 @@ package com.okapi.manager
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
@@ -19,18 +20,81 @@ import java.util.Calendar
 internal fun MainActivity.kpi(c: LinearLayout, items: List<Pair<String, String>>) {
     val row = LinearLayout(this)
     row.orientation = LinearLayout.HORIZONTAL
+    val accents = listOf(Ui.G, Ui.AMBER, Ui.BLUE, Ui.G)
     for ((i, pair) in items.withIndex()) {
         val k = LinearLayout(this)
         k.orientation = LinearLayout.VERTICAL
-        k.background = bg(Color.WHITE, 14, Color.parseColor("#E4DCCB"))
-        k.setPadding(dp(12), dp(10), dp(12), dp(10))
-        k.addView(TextView(this).apply { text = pair.second; textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(green) })
-        k.addView(TextView(this).apply { text = pair.first; textSize = 12f; setTextColor(grey) })
+        k.background = bg(Color.WHITE, 16)
+        k.elevation = dp(2).toFloat()
+        k.setPadding(dp(14), dp(12), dp(14), dp(12))
+        val bar = View(this); bar.background = bg(accents[(i + items.size) % accents.size], 3)
+        k.addView(bar, LinearLayout.LayoutParams(dp(26), dp(4)))
+        k.addView(TextView(this).apply { text = pair.second; textSize = 26f; setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); setTextColor(Ui.INK) },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        k.addView(TextView(this).apply { text = pair.first; textSize = 12f; setTextColor(Ui.GREY) })
         val lp = LinearLayout.LayoutParams(0, -2, 1f)
-        if (i > 0) lp.leftMargin = dp(8)
+        if (i > 0) lp.leftMargin = dp(10)
         row.addView(k, lp)
     }
-    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+}
+
+internal fun MainActivity.chip(p: LinearLayout, label: String, bgc: Int, fg: Int) {
+    val v = TextView(this)
+    v.text = label; v.textSize = 11f; v.setTextColor(fg)
+    v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+    v.background = bg(bgc, 20)
+    v.setPadding(dp(9), dp(3), dp(9), dp(3))
+    p.addView(v, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+}
+
+internal fun MainActivity.personRow(
+    parent: LinearLayout, p: JSONObject, sub: String, chips: List<Triple<String, Int, Int>>,
+    trailing: Triple<String, Int, Int>? = null, top: Int = 8, onClick: () -> Unit
+) {
+    val k = card(parent, top)
+    val row = LinearLayout(this)
+    row.orientation = LinearLayout.HORIZONTAL
+    row.gravity = Gravity.CENTER_VERTICAL
+    val ini = (p.str("nom").take(1) + p.str("prenom").take(1)).uppercase().ifBlank { "?" }
+    val av = TextView(this).apply {
+        text = ini; textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+        background = bg(Ui.AVATARS[Math.abs(p.str("id").hashCode()) % Ui.AVATARS.size], 24)
+    }
+    row.addView(av, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(12) })
+    val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
+    col.addView(TextView(this).apply { text = nomComplet(p); textSize = 15.5f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+    if (sub.isNotBlank()) col.addView(TextView(this).apply { text = sub; textSize = 12.5f; setTextColor(Ui.GREY) })
+    if (chips.isNotEmpty()) {
+        val cr = LinearLayout(this); cr.orientation = LinearLayout.HORIZONTAL
+        for (c in chips) chip(cr, c.first, c.second, c.third)
+        col.addView(cr, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5) })
+    }
+    row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+    if (trailing != null) {
+        val tv = TextView(this).apply { text = trailing.first; textSize = 11.5f; setTextColor(trailing.third); background = bg(trailing.second, 20); setPadding(dp(10), dp(4), dp(10), dp(4))
+            setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) }
+        row.addView(tv)
+    } else row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(Ui.GREY) })
+    k.addView(row)
+    k.setOnClickListener { onClick() }
+}
+
+internal fun MainActivity.profilChips(o: JSONObject): List<Triple<String, Int, Int>> {
+    val r = ArrayList<Triple<String, Int, Int>>()
+    when (o.str("privilege")) {
+        "ancien" -> r.add(Triple("Ancien", Ui.GL, Ui.G))
+        "assistant_ministeriel" -> r.add(Triple("Assistant", Ui.BLUE_L, Ui.BLUE))
+    }
+    when (o.str("service")) {
+        "pionnier_permanent" -> r.add(Triple("Pionnier permanent", Ui.AMBER_L, Color.parseColor("#8A5A0E")))
+        "pionnier_special" -> r.add(Triple("Pionnier spécial", Ui.AMBER_L, Color.parseColor("#8A5A0E")))
+        "missionnaire" -> r.add(Triple("Missionnaire", Ui.AMBER_L, Color.parseColor("#8A5A0E")))
+    }
+    if (o.str("statut") == "deplace") r.add(Triple("Déplacé", Color.parseColor("#ECEFEE"), Ui.GREY))
+    if (o.str("statut") == "decede") r.add(Triple("Décédé", Color.parseColor("#ECEFEE"), Ui.GREY))
+    return r
 }
 
 internal fun MainActivity.yearBar(c: LinearLayout, year: Int, onChange: (Int) -> Unit) {
@@ -53,7 +117,7 @@ internal fun MainActivity.tableRow(parent: LinearLayout, cells: List<String>, we
     val r = LinearLayout(this)
     r.orientation = LinearLayout.HORIZONTAL
     r.gravity = Gravity.CENTER_VERTICAL
-    if (shade) r.setBackgroundColor(Color.parseColor("#EFE8D6"))
+    if (shade) r.setBackgroundColor(Color.parseColor("#E4EFEA"))
     r.setPadding(dp(8), dp(9), dp(8), dp(9))
     for ((i, t) in cells.withIndex()) {
         val tv = TextView(this)
@@ -78,29 +142,15 @@ private var anneeS10 = serviceYearStart(currentMonthIso())
 // ====================================================================== tableau de bord
 
 internal fun MainActivity.dashboardScreen() {
-    screen(s.assembleeNom.ifBlank { "Okapi Manager" }, null, refresh = { if (titleView.text == s.assembleeNom.ifBlank { "Okapi Manager" } && s.assembleeId.isNotEmpty()) home() }) { c ->
+    tab = 0
+    screen("Tableau de bord", null, refresh = { if (titleView.text == "Tableau de bord" && s.assembleeId.isNotEmpty()) home() }) { c ->
         val up = pendingUpdate
         if (up != null && up.first > versionCode()) {
             val k = card(c, 0)
-            k.background = bg(Color.parseColor("#FFF4D6"), 14, Color.parseColor("#E8C766"))
+            k.background = bg(Color.parseColor("#FBEFD5"), 14, Color.parseColor("#E8C766"))
             text(k, "Mise à jour disponible (version 1.${up.first})", 15f, true)
             button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
         }
-        text(c, "Tableau de bord", 22f, true, green, if (up != null && up.first > versionCode()) 12 else 0)
-        text(c, syncLine(), 11.5f, color = grey, top = 2)
-        val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        c.addView(menu, LinearLayout.LayoutParams(-1, -2))
-        fun pair(a: Pair<String, () -> Unit>, b: Pair<String, () -> Unit>) {
-            val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
-            for ((i, p) in listOf(a, b).withIndex()) {
-                val bt = button(r, p.first, i == 0, 0, p.second)
-                (bt.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; if (i > 0) leftMargin = dp(8) }
-            }
-            menu.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        }
-        pair("Proclamateurs" to { listScreen() }, "Saisir rapports" to { rapportsScreen() })
-        pair("Assistance S-88" to { reunionsScreen() }, "Rapport S-1" to { s1Screen() })
-        pair("Analyse S-10" to { s10Screen() }, "Visite circonscription" to { visitesScreen() })
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
         val m = moisCourant
@@ -114,7 +164,24 @@ internal fun MainActivity.dashboardScreen() {
         val cours = one.procCours + one.auxCours + one.permCours + one.specCours + one.missCours
         val heures = one.auxHeures + one.permHeures + one.specHeures + one.missHeures
 
-        text(c, "${membres.size} proclamateur(s) dans l'assemblée", 13f, color = grey, top = 2)
+        val pctRecus = if (membres.isEmpty()) 0 else remis * 100 / membres.size
+        val hero = LinearLayout(this)
+        hero.orientation = LinearLayout.HORIZONTAL; hero.gravity = Gravity.CENTER_VERTICAL
+        hero.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.GD, Ui.G)).apply { cornerRadius = dp(24).toFloat() }
+        hero.elevation = dp(3).toFloat()
+        hero.setPadding(dp(18), dp(18), dp(18), dp(18))
+        hero.addView(Ring(this, pctRecus, Ui.AMBER, Color.parseColor("#33FFFFFF"), "reçus", Color.WHITE))
+        val hc = LinearLayout(this); hc.orientation = LinearLayout.VERTICAL
+        hc.addView(TextView(this).apply { text = "Rapports de ${Labels.moisLong(m).lowercase()}"; textSize = 13f; setTextColor(Color.parseColor("#B9D6CC")) })
+        hc.addView(TextView(this).apply { text = "$remis sur ${membres.size}"; textSize = 26f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+        hc.addView(TextView(this).apply {
+            text = if (membres.size - remis == 0) "Tous les rapports sont reçus" else "${membres.size - remis} rapport(s) manquant(s)"
+            textSize = 13.5f; setTextColor(if (membres.size - remis == 0) Color.parseColor("#BFE8D4") else Color.parseColor("#FFD58A"))
+        })
+        hc.addView(TextView(this).apply { text = "Participation : $taux %"; textSize = 13f; setTextColor(Color.parseColor("#B9D6CC")) },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+        hero.addView(hc, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+        c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         kpi(c, listOf("Proclamateurs actifs" to "${one.actifs}", "Inactifs (6 mois)" to "$inactifs"))
         kpi(c, listOf("Ont participé ce mois" to "$participants / ${membres.size}", "Taux de participation" to "$taux %"))
         kpi(c, listOf("Cours bibliques" to "$cours", "Heures (pionniers)" to fmtNum(heures)))
@@ -127,9 +194,9 @@ internal fun MainActivity.dashboardScreen() {
 
         val serie = book.serie(start)
         val labels = serie.map { shortMonth(it.mois) }
-        val vert = Color.parseColor("#2E5E4E")
-        val brun = Color.parseColor("#B07A3C")
-        val sable = Color.parseColor("#7B9E89")
+        val vert = Color.parseColor("#0F4D3F")
+        val brun = Color.parseColor("#D9962B")
+        val sable = Color.parseColor("#3E7CA6")
         text(c, "Année de service ${anneeLabel(start)}", 17f, true, green, 22)
         chartCard(c, "Proclamateurs ayant participé", "par mois",
             BarChart(this, labels, listOf(serie.map { it.participants.toFloat() }), listOf(vert)))
@@ -210,6 +277,7 @@ internal fun MainActivity.dashboardScreen() {
 // ====================================================================== S-88 : assistance aux réunions
 
 internal fun MainActivity.reunionsScreen() {
+    tab = 3
     screen("Assistance aux réunions", { home() }, refresh = { if (titleView.text == "Assistance aux réunions") reunionsScreen() }) { c ->
         yearBar(c, anneeReunions) { anneeReunions = it; reunionsScreen() }
         text(c, "Relevé S-88 : nombre de réunions et assistance totale de chaque mois.", 13f, color = grey, top = 4)
@@ -270,6 +338,7 @@ private fun MainActivity.reunionDialog(mois: String, type: String, lab: String) 
 // ====================================================================== S-1 : rapport mensuel de l'assemblée
 
 internal fun MainActivity.s1Screen() {
+    tab = 3
     screen("Rapport S-1", { home() }, refresh = { if (titleView.text == "Rapport S-1") s1Screen() }) { c ->
         monthBar(c) { s1Screen() }
         val o = Book(db).s1(moisCourant)
@@ -284,7 +353,7 @@ internal fun MainActivity.s1Screen() {
         val w = listOf(2.3f, 1.3f, 1.3f, 1.2f)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = bg(Color.WHITE, 10, Color.parseColor("#E4DCCB"))
+            background = bg(Color.WHITE, 10, Color.parseColor("#E1E8E5"))
         }
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         tableRow(box, listOf("", "Fiches", "Cours bibliques", "Heures"), w, true, true)
@@ -329,6 +398,7 @@ internal fun MainActivity.s1Screen() {
 // ====================================================================== S-10 : analyse annuelle
 
 internal fun MainActivity.s10Screen() {
+    tab = 3
     screen("Analyse annuelle S-10", { home() }, refresh = { if (titleView.text == "Analyse annuelle S-10") s10Screen() }) { c ->
         yearBar(c, anneeS10) { anneeS10 = it; s10Screen() }
         val t = Book(db).s10(anneeS10)
@@ -456,6 +526,7 @@ private val S61_PAGE2: List<Pair<String, String>> = listOf(
 )
 
 internal fun MainActivity.visitesScreen() {
+    tab = 3
     screen("Visite du responsable de circonscription", { home() }, refresh = { if (titleView.text == "Visite du responsable de circonscription") visitesScreen() }) { c ->
         text(c, "Préparation de la semaine de visite d'après le formulaire S-61 : cochez ou décochez chaque élément.", 13f, color = grey)
         if (s.canWrite()) button(c, "+ Nouvelle visite", true, 10) {
@@ -498,6 +569,7 @@ private fun MainActivity.visiteProgress(v: JSONObject): Pair<Int, Int> {
 private val visiteHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
 internal fun MainActivity.visiteScreen(id: String) {
+    tab = 3
     val v = db.get("visites", id) ?: return
     val ro = !s.canWrite()
     val items = v.optJSONObject("items") ?: JSONObject().also { v.put("items", it) }
@@ -589,5 +661,34 @@ internal fun MainActivity.visiteScreen(id: String) {
                 }
             }
         }
+    }
+}
+
+
+// ====================================================================== documents (formulaires officiels)
+
+internal fun MainActivity.documentsScreen() {
+    tab = 3
+    screen("Documents", null, refresh = { if (titleView.text == "Documents") documentsScreen() }) { c ->
+        text(c, "Rapports et formulaires de l'assemblée, calculés d'après les fiches saisies.", 13f, color = grey, top = 0)
+        fun hub(title: String, code: String, sub: String, go: () -> Unit) {
+            val k = card(c, 10)
+            val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
+            row.addView(TextView(this).apply {
+                text = code; textSize = 14f; gravity = Gravity.CENTER; setTextColor(Ui.G)
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); background = bg(Ui.GL, 14)
+            }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(14) })
+            val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
+            col.addView(TextView(this).apply { text = title; textSize = 15.5f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+            col.addView(TextView(this).apply { text = sub; textSize = 12.5f; setTextColor(Ui.GREY) })
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(Ui.GREY) })
+            k.addView(row)
+            k.setOnClickListener { go() }
+        }
+        hub("Assistance aux réunions", "S-88", "Nombre de réunions et assistance de chaque mois") { reunionsScreen() }
+        hub("Rapport mensuel", "S-1", "Activité de prédication et assistance de l'assemblée") { s1Screen() }
+        hub("Analyse annuelle", "S-10", "Actifs, inactifs, moyennes, territoires") { s10Screen() }
+        hub("Visite du responsable", "S-61", "Préparation de la semaine spéciale, cases à cocher") { visitesScreen() }
     }
 }
