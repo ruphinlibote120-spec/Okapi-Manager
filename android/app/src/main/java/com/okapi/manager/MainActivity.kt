@@ -72,6 +72,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement.",
         "Liste des proclamateurs : choix de la présentation (ordre alphabétique avec lettres, par prénom, par groupe, par fonction, ancienneté de baptême, âge).",
         "Fiche du proclamateur plus courte : champs côte à côte, sections repliables, bouton Enregistrer en haut de l'écran (aussi pour les rapports).",
+        "Barre de recherche dans les rapports du mois pour retrouver un nom très vite.",
         "Sexe attribué à chaque proclamateur ; ancien et assistant réservés aux frères ; filtres Hommes et Femmes.",
         "Visite du responsable de circonscription : on choisit une semaine entière, du mardi au dimanche.",
         "Nouvelle icône de l'application (KGN, Mangobo Okapi, 56 176)."
@@ -1037,6 +1038,8 @@ class MainActivity : AppCompatActivity() {
         c.addView(r, LinearLayout.LayoutParams(-1, -2))
     }
 
+    internal var rQuery = ""
+
     internal fun rapportsScreen() {
         tab = 2
         screen("Rapports du mois", { home() }, refresh = { if (titleView.text == "Rapports du mois") rapportsScreen() }) { c ->
@@ -1045,30 +1048,48 @@ class MainActivity : AppCompatActivity() {
             val actifs = book.membres
             val remis = actifs.count { book.aRapport(it.str("id"), moisCourant) }
             text(c, "$remis rapport(s) enregistré(s) sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
+            val search = field(c, "Rechercher un nom", rQuery, InputType.TYPE_CLASS_TEXT)
             val sw = Switch(this)
             sw.text = "Voir seulement les rapports manquants"
             sw.isChecked = seulementManquants
             c.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            sw.setOnCheckedChangeListener { _, v -> seulementManquants = v; rapportsScreen() }
-            for (p in actifs) {
-                val pid = p.str("id")
-                val r = book.rapport(pid, moisCourant)
-                if (seulementManquants && r != null) continue
-                val sub = when {
-                    r == null -> "Pas encore de rapport"
-                    !book.participe(pid, moisCourant) -> "N'a pas participé"
-                    else -> {
-                        val parts = ArrayList<String>()
-                        parts.add("A participé")
-                        if (r.optInt("cours_bibliques") > 0) parts.add("${r.optInt("cours_bibliques")} cours")
-                        if (r.optDouble("heures", 0.0) > 0) parts.add("${fmtNum(r.optDouble("heures"))} h")
-                        if (r.optBoolean("pionnier_auxiliaire")) parts.add("pion. aux.")
-                        parts.joinToString(" · ")
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            c.addView(box, LinearLayout.LayoutParams(-1, -2))
+            fun sansAccent(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+            fun render() {
+                box.removeAllViews()
+                val q = sansAccent(rQuery.trim())
+                var n = 0
+                for (p in actifs) {
+                    val pid = p.str("id")
+                    val r = book.rapport(pid, moisCourant)
+                    if (seulementManquants && r != null) continue
+                    if (q.isNotEmpty() && !sansAccent(nomComplet(p) + " " + p.str("prenom") + " " + p.str("nom")).contains(q)) continue
+                    n++
+                    val sub = when {
+                        r == null -> "Pas encore de rapport"
+                        !book.participe(pid, moisCourant) -> "N'a pas participé"
+                        else -> {
+                            val parts = ArrayList<String>()
+                            parts.add("A participé")
+                            if (r.optInt("cours_bibliques") > 0) parts.add("${r.optInt("cours_bibliques")} cours")
+                            if (r.optDouble("heures", 0.0) > 0) parts.add("${fmtNum(r.optDouble("heures"))} h")
+                            if (r.optBoolean("pionnier_auxiliaire")) parts.add("pion. aux.")
+                            parts.joinToString(" · ")
+                        }
                     }
+                    val badge = if (r != null) Triple("Reçu", Ui.GL, Ui.G) else Triple("À saisir", Ui.AMBER_L, Color.parseColor("#8A5A0E"))
+                    personRow(box, p, sub, emptyList(), badge) { rapportEdit(pid, moisCourant) { rapportsScreen() } }
                 }
-                val badge = if (r != null) Triple("Reçu", Ui.GL, Ui.G) else Triple("À saisir", Ui.AMBER_L, Color.parseColor("#8A5A0E"))
-                personRow(c, p, sub, emptyList(), badge) { rapportEdit(pid, moisCourant) { rapportsScreen() } }
+                if (n == 0) text(box, if (q.isNotEmpty()) "Aucun nom ne correspond à « $rQuery »." else "Rien à afficher.", 14f, color = grey, top = 14)
             }
+            search.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) { rQuery = e?.toString() ?: ""; render() }
+                override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            })
+            sw.setOnCheckedChangeListener { _, v -> seulementManquants = v; render() }
+            render()
         }
     }
 
