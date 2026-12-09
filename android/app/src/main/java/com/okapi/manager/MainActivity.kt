@@ -70,7 +70,9 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Listes avec initiales, badges (ancien, assistant, pionnier) et état du rapport du mois.",
         "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules).",
         "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement.",
-        "Liste des proclamateurs : choix de la présentation (ordre alphabétique avec lettres, par prénom, par groupe, par fonction, ancienneté de baptême, âge)."
+        "Liste des proclamateurs : choix de la présentation (ordre alphabétique avec lettres, par prénom, par groupe, par fonction, ancienneté de baptême, âge).",
+        "Visite du responsable de circonscription : on choisit une semaine entière, du mardi au dimanche.",
+        "Nouvelle icône de l'application (KGN, Mangobo Okapi, 56 176)."
     )
 )
 
