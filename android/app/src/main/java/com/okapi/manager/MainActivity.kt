@@ -69,7 +69,8 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Barre de navigation en bas : Accueil, Proclamateurs, Rapports, Documents, Réglages.",
         "Listes avec initiales, badges (ancien, assistant, pionnier) et état du rapport du mois.",
         "Noms affichés ainsi : Prénom NOM POSTNOM (prénom avec majuscule initiale, nom et postnom en majuscules).",
-        "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement."
+        "Assistance aux réunions : choisissez la date dans le calendrier et saisissez l'assistance ; les totaux et moyennes mensuelles (S-88), le S-1 et la moyenne annuelle (S-10) se calculent automatiquement.",
+        "Liste des proclamateurs : choix de la présentation (ordre alphabétique avec lettres, par prénom, par groupe, par fonction, ancienneté de baptême, âge)."
     )
 )
 
@@ -604,6 +605,17 @@ class MainActivity : AppCompatActivity() {
         "tous" to "Tous"
     )
 
+    internal var fTri = "nom"
+
+    internal val tris = linkedMapOf(
+        "nom" to "Ordre alphabétique (par nom, avec lettres)",
+        "prenom" to "Ordre alphabétique (par prénom)",
+        "groupe" to "Par groupe de prédication",
+        "fonction" to "Par fonction (anciens, assistants, pionniers…)",
+        "bapteme" to "Ancienneté de baptême (du plus ancien)",
+        "age" to "Âge (du plus âgé au plus jeune)"
+    )
+
     internal fun listScreen() {
         tab = 1
         screen("Proclamateurs", { home() }, refresh = { if (titleView.text == "Proclamateurs") listScreen() }) { c ->
@@ -615,6 +627,8 @@ class MainActivity : AppCompatActivity() {
             val sg = spinner(c, "Groupe", gNames, gIds.indexOf(fGroupe).coerceAtLeast(0))
             val stKeys = filtres.keys.toList()
             val ss = spinner(c, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0))
+            val triKeys = tris.keys.toList()
+            val st = spinner(c, "Présenter par", tris.values.toList(), triKeys.indexOf(fTri).coerceAtLeast(0))
             val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(listBox, LinearLayout.LayoutParams(-1, -2))
 
@@ -640,14 +654,47 @@ class MainActivity : AppCompatActivity() {
                 if (fGroupe.isNotEmpty()) rows = rows.filter { it.str("groupe_id") == fGroupe }
                 val q = fQuery.trim().lowercase()
                 if (q.isNotEmpty()) rows = rows.filter { nomComplet(it).lowercase().contains(q) }
-                rows = rows.sortedBy { cleTri(it) }
+                fun fonctionDe(o: JSONObject): String = when {
+                    o.str("privilege") == "ancien" -> "Anciens"
+                    o.str("privilege") == "assistant_ministeriel" -> "Assistants"
+                    o.str("service") == "pionnier_permanent" -> "Pionniers permanents"
+                    o.str("service") == "pionnier_special" -> "Pionniers spéciaux"
+                    o.str("service") == "missionnaire" -> "Missionnaires"
+                    else -> "Proclamateurs"
+                }
+                fun cleGroupe(o: JSONObject): Pair<Int, String> {
+                    val g = db.get("groupes", o.str("groupe_id"))
+                    return if (g == null || o.str("groupe_id").isBlank()) 9999 to "Sans groupe"
+                    else g.optInt("numero", 9998) to groupName(g.str("id"))
+                }
+                val ordreFonction = listOf("Anciens", "Assistants", "Pionniers permanents", "Pionniers spéciaux", "Missionnaires", "Proclamateurs")
+                var sections: List<Pair<String, List<JSONObject>>> = when (fTri) {
+                    "prenom" -> listOf("" to rows.sortedBy { (it.str("prenom") + " " + it.str("nom")).lowercase() })
+                    "groupe" -> rows.groupBy { cleGroupe(it) }.toList().sortedBy { it.first.first }
+                        .map { it.first.second to it.second.sortedBy { o -> cleTri(o) } }
+                    "fonction" -> rows.groupBy { fonctionDe(it) }.toList().sortedBy { ordreFonction.indexOf(it.first) }
+                        .map { it.first to it.second.sortedBy { o -> cleTri(o) } }
+                    "bapteme" -> listOf("" to rows.sortedWith(compareBy({ it.str("date_bapteme").ifBlank { "9999" } }, { cleTri(it) })))
+                    "age" -> listOf("" to rows.sortedWith(compareBy({ it.str("date_naissance").ifBlank { "9999" } }, { cleTri(it) })))
+                    else -> rows.sortedBy { cleTri(it) }.groupBy { it.str("nom").take(1).uppercase().ifBlank { "#" } }.toList()
+                }
                 text(listBox, "${rows.size} résultat(s)", 12f, color = grey, top = 10)
                 if (rows.isEmpty()) text(listBox, "Aucun proclamateur.", 15f, color = grey, top = 8)
-                for (o in rows) {
-                    val sub = listOf(groupName(o.str("groupe_id")),
-                        if (o.str("statut") == "membre") (if (o.str("date_bapteme").isBlank()) "Non baptisé" else "Baptisé") else "")
-                        .filter { it.isNotBlank() }.joinToString(" · ")
-                    personRow(listBox, o, sub, profilChips(o)) { ficheScreen(o.str("id")) }
+                for ((titre, liste) in sections) {
+                    if (titre.isNotBlank()) {
+                        val h = text(listBox, if (fTri == "nom") titre else "$titre  ·  ${liste.size}", if (fTri == "nom") 15f else 14f, true, green, 16)
+                        h.letterSpacing = 0.04f
+                    }
+                    for (o in liste) {
+                        val infos = ArrayList<String>()
+                        if (fTri != "groupe") groupName(o.str("groupe_id")).takeIf { it.isNotBlank() }?.let { infos.add(it) }
+                        if (o.str("statut") == "membre") infos.add(if (o.str("date_bapteme").isBlank()) "Non baptisé" else "Baptisé")
+                        if (fTri == "bapteme" && o.str("date_bapteme").isNotBlank()) infos.add("depuis " + o.str("date_bapteme").substring(0, 4))
+                        if (fTri == "age" && o.str("date_naissance").isNotBlank())
+                            infos.add("né(e) en " + o.str("date_naissance").substring(0, 4))
+                        val chips = if (fTri == "fonction") profilChips(o).filter { it.first != titre.removeSuffix("s") } else profilChips(o)
+                        personRow(listBox, o, infos.joinToString(" · "), chips, null, 6) { ficheScreen(o.str("id")) }
+                    }
                 }
             }
             search.addTextChangedListener(object : android.text.TextWatcher {
@@ -657,6 +704,10 @@ class MainActivity : AppCompatActivity() {
             })
             sg.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { fGroupe = gIds[pos]; render() }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+            st.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { fTri = triKeys[pos]; render() }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
             ss.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
