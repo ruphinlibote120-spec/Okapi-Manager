@@ -76,6 +76,19 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Sexe attribué à chaque proclamateur ; ancien et assistant réservés aux frères ; filtres Hommes et Femmes.",
         "Visite du responsable de circonscription : on choisit une semaine entière, du mardi au dimanche.",
         "Nouvelle icône de l'application (KGN, Mangobo Okapi, 56 176)."
+    ),
+    5 to listOf(
+        "Couleur bleue de l'icône pour toute l'application, et mode sombre (Réglages > Apparence).",
+        "Saisie rapide des rapports : un proclamateur après l'autre avec « Enreg. + suivant ».",
+        "Bouton « Reprendre les valeurs du mois précédent » dans un rapport.",
+        "Boutons Appeler, SMS et WhatsApp sur la fiche.",
+        "Message de rappel à envoyer à ceux qui n'ont pas remis leur rapport.",
+        "Rappels automatiques : début de mois et avant le 20 septembre (S-10).",
+        "Sauvegarde Excel des proclamateurs et des rapports.",
+        "Anniversaires et dates de baptême du mois sur le tableau de bord.",
+        "Carte « À surveiller » : proclamateurs proches de l'inactivité.",
+        "Graphique des heures sur la fiche, détection et fusion des doublons.",
+        "Petites animations, message « Enregistré » et écrans vides illustrés."
     )
 )
 
@@ -122,6 +135,8 @@ class MainActivity : AppCompatActivity() {
             else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
         })
         super.onCreate(savedInstanceState)
+        Notify.schedule(this)
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 5)
         Ui.apply((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
         s = Session(this)
         db = Db(this)
@@ -255,6 +270,8 @@ class MainActivity : AppCompatActivity() {
         actionView.visibility = View.GONE
         build(content)
         scroll.scrollTo(0, 0)
+        content.alpha = 0f; content.translationY = dp(10).toFloat()
+        content.animate().alpha(1f).translationY(0f).setDuration(190).start()
         val ready = s.loggedIn() && s.assembleeId.isNotEmpty()
         if (actionView.visibility != View.VISIBLE) syncView.visibility = if (ready) View.VISIBLE else View.GONE
         header.visibility = if (back == null && !s.loggedIn()) View.GONE else View.VISIBLE
@@ -704,7 +721,7 @@ class MainActivity : AppCompatActivity() {
                     else -> rows.sortedBy { cleTri(it) }.groupBy { it.str("nom").take(1).uppercase().ifBlank { "#" } }.toList()
                 }
                 text(listBox, "${rows.size} résultat(s)", 12f, color = grey, top = 10)
-                if (rows.isEmpty()) text(listBox, "Aucun proclamateur.", 15f, color = grey, top = 8)
+                if (rows.isEmpty()) vide(listBox, "👤", "Aucun proclamateur", "Changez le filtre ou la recherche, ou ajoutez-en un.")
                 for ((titre, liste) in sections) {
                     if (titre.isNotBlank()) {
                         val h = text(listBox, if (fTri == "nom") titre else "$titre  ·  ${liste.size}", if (fTri == "nom") 15f else 14f, true, green, 16)
@@ -798,6 +815,7 @@ class MainActivity : AppCompatActivity() {
             // --- contacts
             val bodyC = section(c, "Contacts", listOf(o.str("telephone"), o.str("adresse")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Aucun contact" }, false)
             val tel = field(bodyC, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
+            boutonsContact(bodyC, tel)
             val mail = field(bodyC, "E-mail", o.str("email"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val adr = field(bodyC, "Adresse", o.str("adresse"))
             val urg = field(bodyC, "Personne à contacter en cas d'urgence", o.str("contact_urgence"))
@@ -839,6 +857,7 @@ class MainActivity : AppCompatActivity() {
                     put("notes", notes.text.toString())
                     db.save("proclamateurs", o, true)
                     syncSoon()
+                    ok()
                     listScreen()
                 }
             }
@@ -939,8 +958,13 @@ class MainActivity : AppCompatActivity() {
             background = bg(Ui.CARD, 10, Ui.LINE)
         }
         c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        row(box, listOf("Mois", "Participé", "Cours", "Aux.", "Heures"), true, Ui.GL)
         val book = Book(db)
+        val mois12 = serviceMonths(anneeFiche)
+        val lab12 = mois12.map { shortMonth(it).take(3) }
+        c.addView(BarChart(this, lab12, listOf(mois12.map { (book.rapport(pid, it)?.optDouble("heures", 0.0) ?: 0.0).toFloat() }), listOf(Ui.G)),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        text(c, "Heures de service par mois", 11f, color = grey, top = 2)
+        row(box, listOf("Mois", "Participé", "Cours", "Aux.", "Heures"), true, Ui.GL)
         var cours = 0; var heures = 0.0; var part = 0
         val ref = currentMonthIso()
         for (m in serviceMonths(anneeFiche)) {
@@ -957,7 +981,7 @@ class MainActivity : AppCompatActivity() {
                 if (r != null && r.optDouble("heures", 0.0) > 0) fmtNum(r.optDouble("heures")) else ""
             )
             val line = row(box, cells, false)
-            line.setOnClickListener { rapportEdit(pid, m) { ficheScreen(pid) } }
+            line.setOnClickListener { rapportEdit(pid, m, { ficheScreen(pid) }) }
             val obs = r?.str("remarques") ?: ""
             if (obs.isNotBlank()) text(box, "   ↳ $obs", 12f, color = grey, top = 0).setPadding(dp(8), 0, dp(8), dp(4))
         }
@@ -1048,6 +1072,17 @@ class MainActivity : AppCompatActivity() {
 
     internal var rQuery = ""
 
+    internal fun saisieRapide() {
+        val book = Book(db)
+        val q = book.membres.filter { !book.aRapport(it.str("id"), moisCourant) }.map { it.str("id") }
+        quickStep(q, 0)
+    }
+
+    private fun quickStep(q: List<String>, i: Int) {
+        if (i >= q.size) { ok("✓ Tous les rapports sont saisis"); rapportsScreen(); return }
+        rapportEdit(q[i], moisCourant, { rapportsScreen() }, { quickStep(q, i + 1) }, "Saisie rapide · ${i + 1} sur ${q.size}")
+    }
+
     internal fun rapportsScreen() {
         tab = 2
         screen("Rapports du mois", { home() }, refresh = { if (titleView.text == "Rapports du mois") rapportsScreen() }) { c ->
@@ -1056,6 +1091,7 @@ class MainActivity : AppCompatActivity() {
             val actifs = book.membres
             val remis = actifs.count { book.aRapport(it.str("id"), moisCourant) }
             text(c, "$remis rapport(s) enregistré(s) sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
+            if (s.canWrite() && actifs.size > remis) button(c, "Saisie rapide : un par un (${actifs.size - remis} à faire)", true, 10) { saisieRapide() }
             val search = field(c, "Rechercher un nom", rQuery, InputType.TYPE_CLASS_TEXT)
             val sw = Switch(this)
             sw.text = "Voir seulement les rapports manquants"
@@ -1087,9 +1123,9 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     val badge = if (r != null) Triple("Reçu", Ui.GL, Ui.G) else Triple("À saisir", Ui.AMBER_L, Ui.AMBER_T)
-                    personRow(box, p, sub, emptyList(), badge) { rapportEdit(pid, moisCourant) { rapportsScreen() } }
+                    personRow(box, p, sub, emptyList(), badge) { rapportEdit(pid, moisCourant, { rapportsScreen() }) }
                 }
-                if (n == 0) text(box, if (q.isNotEmpty()) "Aucun nom ne correspond à « $rQuery »." else "Rien à afficher.", 14f, color = grey, top = 14)
+                if (n == 0) vide(box, if (q.isNotEmpty()) "🔍" else "✓", if (q.isNotEmpty()) "Aucun nom ne correspond" else "Tout est à jour", if (q.isNotEmpty()) "« $rQuery »" else "Tous les rapports du mois sont saisis.")
             }
             search.addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(e: android.text.Editable?) { rQuery = e?.toString() ?: ""; render() }
@@ -1102,7 +1138,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Saisie d'un rapport mensuel (formulaire S-4 / ligne du mois de la fiche S-21). */
-    internal fun rapportEdit(procId: String, mois: String, back: () -> Unit) {
+    internal fun rapportEdit(procId: String, mois: String, back: () -> Unit, next: (() -> Unit)? = null, info: String? = null) {
         val p = db.get("proclamateurs", procId) ?: return
         val rid = rapportId(procId, mois)
         val existing = db.get("rapports", rid)?.takeIf { it.isNull("deleted_at") }
@@ -1115,7 +1151,10 @@ class MainActivity : AppCompatActivity() {
         val ro = !s.canWrite()
         val permanent = p.str("service") != "aucun" && p.str("service").isNotBlank()
         screen(Labels.moisLong(mois), back) { c ->
+            if (info != null) text(c, info, 12f, color = grey)
             text(c, nomComplet(p), 18f, true, green)
+            val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            c.addView(slot, LinearLayout.LayoutParams(-1, -2))
             if (permanent) text(c, Labels.services[p.str("service")] ?: "", 13f, color = grey, top = 2)
             val sw = Switch(this)
             sw.text = "A participé à la prédication ce mois-ci"
@@ -1139,7 +1178,16 @@ class MainActivity : AppCompatActivity() {
             if (ro) {
                 cours.isEnabled = false; h.isEnabled = false; rem.isEnabled = false
             } else {
-                setAction("Enregistrer") {
+                val prev = if (existing == null) db.get("rapports", rapportId(procId, addMonths(mois, -1)))?.takeIf { it.isNull("deleted_at") } else null
+                if (prev != null) button(slot, "Reprendre les valeurs du mois précédent", false, 8) {
+                    sw.isChecked = prev.optBoolean("a_participe", true)
+                    cours.setText(if (prev.optInt("cours_bibliques") == 0) "" else prev.optInt("cours_bibliques").toString())
+                    aux.isChecked = prev.optBoolean("pionnier_auxiliaire")
+                    h.setText(if (prev.optDouble("heures", 0.0) == 0.0) "" else fmtNum(prev.optDouble("heures")))
+                    ok("Valeurs reprises")
+                }
+                if (next != null) button(c, "Passer au suivant sans enregistrer", false, 12) { next() }
+                setAction(if (next != null) "Enreg. + suivant" else "Enregistrer") {
                     o.put("a_participe", sw.isChecked)
                     o.put("cours_bibliques", cours.text.toString().toIntOrNull() ?: 0)
                     val isAux = !permanent && aux.isChecked
@@ -1150,7 +1198,8 @@ class MainActivity : AppCompatActivity() {
                     o.put("deleted_at", JSONObject.NULL)
                     db.save("rapports", o, true)
                     syncSoon()
-                    back()
+                    ok()
+                    (next ?: back)()
                 }
                 if (existing != null) button(c, "Supprimer ce rapport", false, 6) {
                     confirm("Supprimer ce rapport ?", "Supprimer") {
@@ -1194,6 +1243,15 @@ class MainActivity : AppCompatActivity() {
                 button(a, "Informations de l'assemblée", false, 8) { assembleeDialog() }
                 button(a, "Importer la liste des proclamateurs", false, 6) { importerListe() }
             }
+            val sv = card(c, 12)
+            text(sv, "Données et rappels", 16f, true)
+            button(sv, "Sauvegarde Excel (proclamateurs + rapports)", false, 8) { exporterExcel() }
+            if (s.canWrite()) button(sv, "Chercher les doublons", false, 6) { doublonsScreen() }
+            val sn = android.widget.Switch(this)
+            sn.text = "Rappels : début de mois et rapport S-10"
+            sn.isChecked = getSharedPreferences("ui", 0).getBoolean("notif", true)
+            sn.setOnCheckedChangeListener { _, on -> getSharedPreferences("ui", 0).edit().putBoolean("notif", on).apply() }
+            sv.addView(sn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             if (s.canWrite()) {
                 val g = card(c, 12)
                 text(g, "Groupes de prédication", 16f, true)
@@ -1376,18 +1434,7 @@ class MainActivity : AppCompatActivity() {
     internal fun showNotes(all: Boolean) {
         val list = if (all) NOTES else NOTES.filter { it.first > s.seenNotes }
         if (list.isEmpty()) { toast("Aucune nouveauté."); return }
-        val sb = StringBuilder()
-        for ((n, items) in list.sortedByDescending { it.first }) {
-            if (list.size > 1) sb.append("Version $n\n")
-            for (i in items) sb.append("• ").append(i).append("\n")
-            sb.append("\n")
-        }
-        val max = NOTES.maxOf { it.first }
-        val b = AlertDialog.Builder(this).setTitle("Nouveautés").setMessage(sb.toString().trim())
-            .setPositiveButton("OK") { _, _ -> s.seenNotes = max }
-        if (!all && list.size > 1) b.setNeutralButton("Tout ignorer") { _, _ -> s.seenNotes = max }
-        b.setOnCancelListener { s.seenNotes = max }
-        b.show()
+        dialogueNouveautes(list, all, NOTES.maxOf { it.first })
     }
 
     // ------------------------------------------------------------------ mises à jour
