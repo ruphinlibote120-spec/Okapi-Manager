@@ -78,7 +78,7 @@ private var anneeS10 = serviceYearStart(currentMonthIso())
 // ====================================================================== tableau de bord
 
 internal fun MainActivity.dashboardScreen() {
-    screen(s.assembleeNom.ifBlank { "Okapi Manager" }, null, refresh = { if (titleView.text == s.assembleeNom.ifBlank { "Okapi Manager" } && s.assembleeId.isNotEmpty()) dashboardScreen() }) { c ->
+    screen(s.assembleeNom.ifBlank { "Okapi Manager" }, null, refresh = { if (titleView.text == s.assembleeNom.ifBlank { "Okapi Manager" } && s.assembleeId.isNotEmpty()) home() }) { c ->
         val up = pendingUpdate
         if (up != null && up.first > versionCode()) {
             val k = card(c, 0)

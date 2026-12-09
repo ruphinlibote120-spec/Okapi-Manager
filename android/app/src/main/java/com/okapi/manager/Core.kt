@@ -97,6 +97,7 @@ class Session(ctx: Context) {
     var terrTotal: Int get() = p.getInt("t_tot", -1); set(v) = p.edit().putInt("t_tot", v).apply()
     var terrNon: Int get() = p.getInt("t_non", -1); set(v) = p.edit().putInt("t_non", v).apply()
     var aide: String get() = p.getString("aide", "") ?: ""; set(v) = p.edit().putString("aide", v).apply()
+    var imported: Boolean get() = p.getBoolean("imported_" + assembleeId, false); set(v) = p.edit().putBoolean("imported_" + assembleeId, v).apply()
     var lastSync: Long get() = p.getLong("last_sync", 0L); set(v) = p.edit().putLong("last_sync", v).apply()
     fun cursor(t: String): String = p.getString("c2_$t", "") ?: ""
     fun setCursor(t: String, v: String) = p.edit().putString("c2_$t", v).apply()

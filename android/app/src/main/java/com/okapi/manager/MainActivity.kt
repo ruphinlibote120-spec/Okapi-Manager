@@ -489,7 +489,13 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ accueil
 
-    internal fun home() { dashboardScreen() }
+    internal fun home() {
+        if (s.assembleeId.isNotEmpty() && s.isAdmin() && !s.imported) {
+            if (db.all("proclamateurs").isNotEmpty()) s.imported = true
+            else if (s.lastSync > 0L) { s.imported = true; importerListe(false) }
+        }
+        dashboardScreen()
+    }
 
     // ------------------------------------------------------------------ liste des proclamateurs
 
@@ -996,10 +1002,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Importe la liste de l'assemblée fournie avec l'application (assets/import.json). Ne recrée pas ceux qui existent déjà. */
-    internal fun importerListe() {
+    internal fun importerListe(ask: Boolean = true) {
         val root = JSONObject(assets.open("import.json").bufferedReader().readText())
         val arr = root.getJSONArray("proclamateurs")
-        confirm("Importer ${arr.length()} proclamateurs et ${root.getInt("groupes")} groupes de prédication ? Ceux qui existent déjà ne seront pas dupliqués.", "Importer") {
+        val run = { go: () -> Unit -> if (ask) confirm("Importer ${arr.length()} proclamateurs et ${root.getInt("groupes")} groupes de prédication ? Ceux qui existent déjà ne seront pas dupliqués.", "Importer") { go() } else go() }
+        run {
             val gIds = HashMap<Int, String>()
             for (g in db.all("groupes")) { val n = g.optInt("numero", -1); if (n > 0) gIds[n] = g.str("id") }
             for (n in 1..root.getInt("groupes")) if (!gIds.containsKey(n)) {
@@ -1040,8 +1047,9 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }.start()
             syncSoon()
+            s.imported = true
             toast("$ajoutes proclamateur(s) importé(s).")
-            listScreen()
+            if (ask) listScreen()
         }
     }
 
