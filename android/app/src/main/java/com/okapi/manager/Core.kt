@@ -25,21 +25,24 @@ object Config {
 /** Libellés français des valeurs stockées. */
 object Labels {
     val statuts = linkedMapOf(
-        "proclamateur" to "Proclamateur baptisé",
-        "non_baptise" to "Non baptisé",
-        "inactif" to "Inactif",
-        "deplace" to "Déplacé",
+        "membre" to "Membre de l'assemblée",
+        "deplace" to "Déplacé (autre assemblée)",
         "decede" to "Décédé"
     )
     val privileges = linkedMapOf(
         "" to "Aucun",
         "ancien" to "Ancien",
-        "assistant_ministeriel" to "Assistant ministériel"
+        "assistant_ministeriel" to "Assistant"
     )
     val services = linkedMapOf(
         "aucun" to "Aucun",
-        "pionnier_auxiliaire" to "Pionnier auxiliaire",
-        "pionnier_permanent" to "Pionnier permanent"
+        "pionnier_permanent" to "Pionnier permanent",
+        "pionnier_special" to "Pionnier spécial",
+        "missionnaire" to "Missionnaire affecté dans le territoire"
+    )
+    val esperances = linkedMapOf(
+        "autre_brebis" to "Autre brebis",
+        "oint" to "Oint"
     )
     val roles = linkedMapOf(
         "admin" to "Administrateur",
@@ -51,6 +54,7 @@ object Labels {
         "janvier", "février", "mars", "avril", "mai", "juin",
         "juillet", "août", "septembre", "octobre", "novembre", "décembre"
     )
+    val moisCourt = listOf("Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc")
 
     fun moisLong(iso: String): String {
         val y = iso.substring(0, 4)
@@ -74,6 +78,9 @@ fun newId(): String = UUID.randomUUID().toString()
 fun rapportId(proclamateurId: String, mois: String): String =
     UUID.nameUUIDFromBytes("$proclamateurId|$mois".toByteArray()).toString()
 
+fun reunionId(assemblee: String, mois: String, type: String): String =
+    UUID.nameUUIDFromBytes("$assemblee|$mois|$type".toByteArray()).toString()
+
 class Session(ctx: Context) {
     private val p = ctx.getSharedPreferences("okapi_session", Context.MODE_PRIVATE)
     var access: String get() = p.getString("access", "") ?: ""; set(v) = p.edit().putString("access", v).apply()
@@ -84,18 +91,24 @@ class Session(ctx: Context) {
     var assembleeNom: String get() = p.getString("anom", "") ?: ""; set(v) = p.edit().putString("anom", v).apply()
     var role: String get() = p.getString("role", "") ?: ""; set(v) = p.edit().putString("role", v).apply()
     var seenNotes: Int get() = p.getInt("seen_notes", 0); set(v) = p.edit().putInt("seen_notes", v).apply()
+    var aVille: String get() = p.getString("a_ville", "") ?: ""; set(v) = p.edit().putString("a_ville", v).apply()
+    var aProvince: String get() = p.getString("a_prov", "") ?: ""; set(v) = p.edit().putString("a_prov", v).apply()
+    var aNumero: String get() = p.getString("a_num", "") ?: ""; set(v) = p.edit().putString("a_num", v).apply()
+    var terrTotal: Int get() = p.getInt("t_tot", -1); set(v) = p.edit().putInt("t_tot", v).apply()
+    var terrNon: Int get() = p.getInt("t_non", -1); set(v) = p.edit().putInt("t_non", v).apply()
+    var aide: String get() = p.getString("aide", "") ?: ""; set(v) = p.edit().putString("aide", v).apply()
     var lastSync: Long get() = p.getLong("last_sync", 0L); set(v) = p.edit().putLong("last_sync", v).apply()
-    fun cursor(t: String): String = p.getString("cur_$t", "") ?: ""
-    fun setCursor(t: String, v: String) = p.edit().putString("cur_$t", v).apply()
+    fun cursor(t: String): String = p.getString("c2_$t", "") ?: ""
+    fun setCursor(t: String, v: String) = p.edit().putString("c2_$t", v).apply()
     fun loggedIn() = access.isNotEmpty() && userId.isNotEmpty()
     fun canWrite() = role == "admin" || role == "secretaire"
     fun isAdmin() = role == "admin"
     fun clear() = p.edit().clear().apply()
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 1) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 2) {
     companion object {
-        val TABLES = listOf("groupes", "proclamateurs", "rapports")
+        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -104,7 +117,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 1) {
         }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
+        for (t in listOf("groupes", "proclamateurs", "rapports", "reunions", "visites")) db.execSQL("DROP TABLE IF EXISTS $t")
+        onCreate(db)
+    }
 
     fun all(t: String): List<JSONObject> {
         val out = ArrayList<JSONObject>()
@@ -292,12 +308,22 @@ class Api(private val s: Session) {
     // ---------- Rôle de l'utilisateur ----------
     /** Recharge l'assemblée et le rôle de l'utilisateur. Retourne false s'il n'appartient à aucune assemblée. */
     fun loadMembership(): Boolean {
-        val r = select("membres_app", "select=assemblee_id,role,assemblees(nom)&user_id=eq.${s.userId}&limit=1")
+        val r = select(
+            "membres_app",
+            "select=assemblee_id,role,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale)&user_id=eq.${s.userId}&limit=1"
+        )
         if (r.length() == 0) return false
         val m = r.getJSONObject(0)
         s.assembleeId = m.getString("assemblee_id")
         s.role = m.getString("role")
-        s.assembleeNom = m.optJSONObject("assemblees")?.optString("nom") ?: ""
+        val a = m.optJSONObject("assemblees")
+        s.assembleeNom = a?.optString("nom") ?: ""
+        s.aVille = a?.str("ville") ?: ""
+        s.aProvince = a?.str("province") ?: ""
+        s.aNumero = a?.str("numero") ?: ""
+        s.terrTotal = if (a == null || a.isNull("territoires_total")) -1 else a.optInt("territoires_total")
+        s.terrNon = if (a == null || a.isNull("territoires_non_travailles")) -1 else a.optInt("territoires_non_travailles")
+        s.aide = if (a == null || a.isNull("accepte_aide_filiale")) "" else if (a.optBoolean("accepte_aide_filiale")) "oui" else "non"
         return true
     }
 
