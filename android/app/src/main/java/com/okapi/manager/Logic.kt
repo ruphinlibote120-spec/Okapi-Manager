@@ -32,9 +32,17 @@ fun shortMonth(iso: String): String = Labels.moisCourt[iso.substring(5, 7).toInt
 
 fun fmtNum(d: Double): String = if (d == Math.floor(d)) d.toInt().toString() else String.format("%.1f", d)
 
-fun nomComplet(o: JSONObject): String =
-    listOf(o.str("nom").uppercase(), o.str("postnom"), o.str("prenom"))
+/** Affichage : « Prénom NOM POSTNOM » (prénom avec majuscule initiale seulement, nom et postnom en majuscules). */
+fun nomComplet(o: JSONObject): String {
+    val pre = o.str("prenom").trim().lowercase().split(" ", "-").let { _ ->
+        o.str("prenom").trim().lowercase().replace(Regex("(^|[ -])(\\p{L})")) { it.groupValues[1] + it.groupValues[2].uppercase() }
+    }
+    return listOf(pre, o.str("nom").uppercase(), o.str("postnom").uppercase())
         .filter { it.isNotBlank() }.joinToString(" ")
+}
+
+/** Clé de tri alphabétique : nom, postnom, prénom. */
+fun cleTri(o: JSONObject): String = (o.str("nom") + " " + o.str("postnom") + " " + o.str("prenom")).lowercase()
 
 fun nomCourt(o: JSONObject): String {
     val p = o.str("prenom").firstOrNull()?.let { " $it." } ?: ""
@@ -68,7 +76,7 @@ class MonthStat(
 /** Calculs à partir des données locales : tout est dérivé des rapports (S-4 / S-21) et du relevé S-88. */
 class Book(db: Db) {
     val membres: List<JSONObject> = db.all("proclamateurs").filter { it.str("statut") == "membre" }
-        .sortedBy { nomComplet(it) }
+        .sortedBy { cleTri(it) }
     private val rapports = HashMap<String, HashMap<String, JSONObject>>()
     private val reunions = db.all("reunions")
 
