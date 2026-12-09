@@ -79,6 +79,7 @@ class Book(db: Db) {
         .sortedBy { cleTri(it) }
     private val rapports = HashMap<String, HashMap<String, JSONObject>>()
     private val reunions = db.all("reunions")
+    private val presences = db.all("presences")
 
     init {
         for (r in db.all("rapports")) {
@@ -95,15 +96,14 @@ class Book(db: Db) {
 
     fun aRapport(pid: String, mois: String) = rapport(pid, mois) != null
 
-    fun reunion(mois: String, type: String): JSONObject? =
-        reunions.firstOrNull { it.str("mois") == mois && it.str("type") == type && it.isNull("deleted_at") }
-
-    fun moyenneReunion(mois: String, type: String): Int? {
-        val r = reunion(mois, type) ?: return null
-        val n = r.optInt("nombre_reunions")
-        if (n <= 0) return null
-        return Math.round(r.optInt("assistance_totale").toDouble() / n).toInt()
+    /** Total mensuel calculé à partir des réunions saisies par date (ou, à défaut, d'un ancien relevé mensuel). */
+    fun reunion(mois: String, type: String): JSONObject? {
+        val du = presences.filter { it.str("type") == type && it.str("date_reunion").startsWith(mois.substring(0, 7)) }
+        if (du.isNotEmpty()) return JSONObject().put("nombre_reunions", du.size).put("assistance_totale", du.sumOf { it.optInt("assistance") })
+        return reunions.firstOrNull { it.str("mois") == mois && it.str("type") == type && it.isNull("deleted_at") }
     }
+
+    fun moyenneReunion(mois: String, type: String): Int? = moyenneExacte(mois, type)?.let { Math.round(it).toInt() }
 
     private fun moyenneExacte(mois: String, type: String): Double? {
         val r = reunion(mois, type) ?: return null
