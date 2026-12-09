@@ -208,7 +208,7 @@ private fun MainActivity.resumeLigne(t: String, o: JSONObject): String = when (t
     "proclamateurs" -> nomComplet(o)
     "rapports" -> (db.get("proclamateurs", o.str("proclamateur_id"))?.let { nomComplet(it) } ?: "?") + " · " + Labels.moisLong(o.str("mois"))
     "groupes" -> "Groupe " + o.str("nom")
-    "presences" -> "Assistance du " + o.str("date_reunion")
+    "presences" -> "Assistance du " + jjmmaaaa(o.str("date_reunion"))
     else -> t
 }
 

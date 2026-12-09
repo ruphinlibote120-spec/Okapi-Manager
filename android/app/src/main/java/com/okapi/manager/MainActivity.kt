@@ -90,6 +90,10 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    9 to listOf(
+        "Nouvelle icône de l'application : sobre, avec KGN, Mangobo Okapi et le numéro 56 176 (version monochrome pour les icônes thématiques d'Android 13 et plus).",
+        "Toutes les dates se saisissent et s'affichent au format jour/mois/année (le calendrier enregistre la date sans changer vos données)."
+    ),
     8 to listOf(
         "Sauvegarde automatique chaque semaine dans le cloud, avec restauration (Réglages > Sauvegardes dans le cloud).",
         "Journal des modifications : qui a changé quoi et quand.",
@@ -400,20 +404,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun dateField(p: LinearLayout, hint: String, value: String): EditText {
-        val et = field(p, hint, value, InputType.TYPE_NULL)
+        val et = field(p, hint, jjmmaaaa(value), InputType.TYPE_NULL)
+        et.tag = if (value.length == 10) value else ""
         et.isFocusable = false
         et.isClickable = true
         et.setOnClickListener {
             val cal = Calendar.getInstance()
-            val cur = et.text.toString()
+            val cur = et.isoDate()
             if (cur.length == 10) {
                 cal.set(cur.substring(0, 4).toInt(), cur.substring(5, 7).toInt() - 1, cur.substring(8, 10).toInt())
             }
             DatePickerDialog(this, { _, y, m, d ->
-                et.setText(String.format("%04d-%02d-%02d", y, m + 1, d))
+                val iso = String.format("%04d-%02d-%02d", y, m + 1, d)
+                et.tag = iso
+                et.setText(jjmmaaaa(iso))
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
         }
-        et.setOnLongClickListener { et.setText(""); true }
+        et.setOnLongClickListener { et.tag = ""; et.setText(""); true }
         return et
     }
 
@@ -935,7 +942,7 @@ class MainActivity : AppCompatActivity() {
                     fun put(k: String, v: String) { o.put(k, if (v.isBlank()) JSONObject.NULL else v.trim()) }
                     put("nom", n); put("postnom", postnom.text.toString()); put("prenom", prenom.text.toString())
                     put("sexe", sexeKeys[sexe.selectedItemPosition])
-                    put("date_naissance", naiss.text.toString()); put("date_bapteme", bapt.text.toString())
+                    put("date_naissance", naiss.isoDate()); put("date_bapteme", bapt.isoDate())
                     o.put("esperance", esKeys[esp.selectedItemPosition])
                     put("privilege", if (sexeKeys[sexe.selectedItemPosition] == "F") "" else prKeys[priv.selectedItemPosition])
                     o.put("service", seKeys[serv.selectedItemPosition])
