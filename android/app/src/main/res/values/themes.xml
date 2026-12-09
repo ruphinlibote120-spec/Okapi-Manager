@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Okapi" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/okapi_green</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/okapi_brown</item>
+        <item name="android:statusBarColor">@color/okapi_green_dark</item>
+        <item name="android:windowBackground">@color/okapi_sand</item>
+    </style>
+</resources>
