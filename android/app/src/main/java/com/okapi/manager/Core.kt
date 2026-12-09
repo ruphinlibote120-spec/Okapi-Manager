@@ -1,0 +1,373 @@
+package com.okapi.manager
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.UUID
+
+object Config {
+    const val SUPABASE_URL = "https://yzrfgvvncxnzdomcgrcs.supabase.co"
+    const val SUPABASE_KEY = "sb_publishable_mL05J7ceORgyGWS7NdAorA_FftpHIsB"
+    const val RELEASES_API = "https://api.github.com/repos/ruphinlibote120-spec/OkapiManager/releases/latest"
+    const val SCHEMA = "okapi"
+}
+
+/** Libellés français des valeurs stockées. */
+object Labels {
+    val statuts = linkedMapOf(
+        "proclamateur" to "Proclamateur baptisé",
+        "non_baptise" to "Non baptisé",
+        "inactif" to "Inactif",
+        "deplace" to "Déplacé",
+        "decede" to "Décédé"
+    )
+    val privileges = linkedMapOf(
+        "" to "Aucun",
+        "ancien" to "Ancien",
+        "assistant_ministeriel" to "Assistant ministériel"
+    )
+    val services = linkedMapOf(
+        "aucun" to "Aucun",
+        "pionnier_auxiliaire" to "Pionnier auxiliaire",
+        "pionnier_permanent" to "Pionnier permanent"
+    )
+    val roles = linkedMapOf(
+        "admin" to "Administrateur",
+        "secretaire" to "Secrétaire",
+        "lecteur" to "Lecteur (consultation)"
+    )
+    val sexes = linkedMapOf("" to "—", "M" to "Homme", "F" to "Femme")
+    val mois = listOf(
+        "janvier", "février", "mars", "avril", "mai", "juin",
+        "juillet", "août", "septembre", "octobre", "novembre", "décembre"
+    )
+
+    fun moisLong(iso: String): String {
+        val y = iso.substring(0, 4)
+        val m = iso.substring(5, 7).toInt()
+        return mois[m - 1].replaceFirstChar { it.uppercase() } + " " + y
+    }
+}
+
+fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString(k, "")
+fun JSONObject.strOrNull(k: String): String? = if (isNull(k)) null else optString(k).ifBlank { null }
+
+fun nowIso(): String {
+    val f = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+    f.timeZone = TimeZone.getTimeZone("UTC")
+    return f.format(Date())
+}
+
+fun newId(): String = UUID.randomUUID().toString()
+
+/** Identifiant déterministe : un seul rapport par proclamateur et par mois, sur tous les téléphones. */
+fun rapportId(proclamateurId: String, mois: String): String =
+    UUID.nameUUIDFromBytes("$proclamateurId|$mois".toByteArray()).toString()
+
+class Session(ctx: Context) {
+    private val p = ctx.getSharedPreferences("okapi_session", Context.MODE_PRIVATE)
+    var access: String get() = p.getString("access", "") ?: ""; set(v) = p.edit().putString("access", v).apply()
+    var refresh: String get() = p.getString("refresh", "") ?: ""; set(v) = p.edit().putString("refresh", v).apply()
+    var userId: String get() = p.getString("uid", "") ?: ""; set(v) = p.edit().putString("uid", v).apply()
+    var email: String get() = p.getString("email", "") ?: ""; set(v) = p.edit().putString("email", v).apply()
+    var assembleeId: String get() = p.getString("aid", "") ?: ""; set(v) = p.edit().putString("aid", v).apply()
+    var assembleeNom: String get() = p.getString("anom", "") ?: ""; set(v) = p.edit().putString("anom", v).apply()
+    var role: String get() = p.getString("role", "") ?: ""; set(v) = p.edit().putString("role", v).apply()
+    var seenNotes: Int get() = p.getInt("seen_notes", 0); set(v) = p.edit().putInt("seen_notes", v).apply()
+    var lastSync: Long get() = p.getLong("last_sync", 0L); set(v) = p.edit().putLong("last_sync", v).apply()
+    fun cursor(t: String): String = p.getString("cur_$t", "") ?: ""
+    fun setCursor(t: String, v: String) = p.edit().putString("cur_$t", v).apply()
+    fun loggedIn() = access.isNotEmpty() && userId.isNotEmpty()
+    fun canWrite() = role == "admin" || role == "secretaire"
+    fun isAdmin() = role == "admin"
+    fun clear() = p.edit().clear().apply()
+}
+
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 1) {
+    companion object {
+        val TABLES = listOf("groupes", "proclamateurs", "rapports")
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        for (t in TABLES) {
+            db.execSQL("CREATE TABLE $t (id TEXT PRIMARY KEY, data TEXT NOT NULL, dirty INTEGER NOT NULL DEFAULT 0)")
+        }
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+
+    fun all(t: String): List<JSONObject> {
+        val out = ArrayList<JSONObject>()
+        readableDatabase.rawQuery("SELECT data FROM $t", null).use { c ->
+            while (c.moveToNext()) {
+                val o = JSONObject(c.getString(0))
+                if (o.isNull("deleted_at")) out.add(o)
+            }
+        }
+        return out
+    }
+
+    fun get(t: String, id: String): JSONObject? {
+        readableDatabase.rawQuery("SELECT data FROM $t WHERE id=?", arrayOf(id)).use { c ->
+            return if (c.moveToFirst()) JSONObject(c.getString(0)) else null
+        }
+    }
+
+    fun save(t: String, o: JSONObject, dirty: Boolean) {
+        val cv = ContentValues()
+        cv.put("id", o.getString("id"))
+        cv.put("data", o.toString())
+        cv.put("dirty", if (dirty) 1 else 0)
+        writableDatabase.insertWithOnConflict(t, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun isDirty(t: String, id: String): Boolean {
+        readableDatabase.rawQuery("SELECT dirty FROM $t WHERE id=?", arrayOf(id)).use { c ->
+            return c.moveToFirst() && c.getInt(0) == 1
+        }
+    }
+
+    fun dirtyRows(t: String): List<JSONObject> {
+        val out = ArrayList<JSONObject>()
+        readableDatabase.rawQuery("SELECT data FROM $t WHERE dirty=1", null).use { c ->
+            while (c.moveToNext()) out.add(JSONObject(c.getString(0)))
+        }
+        return out
+    }
+
+    fun dirtyCount(): Int {
+        var n = 0
+        for (t in TABLES) {
+            readableDatabase.rawQuery("SELECT COUNT(*) FROM $t WHERE dirty=1", null).use { c ->
+                if (c.moveToFirst()) n += c.getInt(0)
+            }
+        }
+        return n
+    }
+
+    fun wipe() {
+        for (t in TABLES) writableDatabase.execSQL("DELETE FROM $t")
+    }
+}
+
+class ApiError(message: String, val code: Int = 0) : Exception(message)
+
+class Api(private val s: Session) {
+
+    private fun call(
+        method: String, url: String, body: String?, token: String?,
+        extra: Map<String, String> = emptyMap()
+    ): Pair<Int, String> {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.setRequestProperty("apikey", Config.SUPABASE_KEY)
+        if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("Accept", "application/json")
+        for ((k, v) in extra) c.setRequestProperty(k, v)
+        if (body != null) {
+            c.doOutput = true
+            c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val code = c.responseCode
+        val stream = if (code in 200..299) c.inputStream else c.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+        c.disconnect()
+        return code to text
+    }
+
+    private fun errText(code: Int, text: String): String {
+        return try {
+            val j = JSONObject(text)
+            val m = j.optString("msg").ifBlank { j.optString("message").ifBlank { j.optString("error_description") } }
+            if (m.isNotBlank()) m else "Erreur $code"
+        } catch (e: Exception) {
+            "Erreur $code"
+        }
+    }
+
+    // ---------- Authentification ----------
+    private fun storeTokens(j: JSONObject): Boolean {
+        val at = j.optString("access_token")
+        if (at.isBlank()) return false
+        s.access = at
+        s.refresh = j.optString("refresh_token")
+        s.userId = j.optJSONObject("user")?.optString("id") ?: s.userId
+        return true
+    }
+
+    fun signIn(email: String, password: String) {
+        val body = JSONObject().put("email", email).put("password", password).toString()
+        val (code, text) = call("POST", "${Config.SUPABASE_URL}/auth/v1/token?grant_type=password", body, null)
+        if (code !in 200..299) {
+            val m = errText(code, text)
+            throw ApiError(if (m.contains("Invalid login", true)) "E-mail ou mot de passe incorrect." else m, code)
+        }
+        storeTokens(JSONObject(text))
+        s.email = email
+    }
+
+    /** Retourne true si la session est ouverte, false si une confirmation par e-mail est nécessaire. */
+    fun signUp(email: String, password: String): Boolean {
+        val body = JSONObject().put("email", email).put("password", password).toString()
+        val (code, text) = call("POST", "${Config.SUPABASE_URL}/auth/v1/signup", body, null)
+        if (code !in 200..299) {
+            val m = errText(code, text)
+            throw ApiError(
+                when {
+                    m.contains("already", true) -> "Un compte existe déjà avec cet e-mail."
+                    m.contains("Password", true) -> "Mot de passe trop faible (6 caractères minimum)."
+                    m.contains("signups not allowed", true) || m.contains("disabled", true) ->
+                        "Les inscriptions sont fermées sur ce serveur."
+                    else -> m
+                }, code
+            )
+        }
+        s.email = email
+        return storeTokens(JSONObject(text))
+    }
+
+    private fun refreshToken(): Boolean {
+        if (s.refresh.isBlank()) return false
+        val body = JSONObject().put("refresh_token", s.refresh).toString()
+        val (code, text) = call("POST", "${Config.SUPABASE_URL}/auth/v1/token?grant_type=refresh_token", body, null)
+        if (code !in 200..299) return false
+        return storeTokens(JSONObject(text))
+    }
+
+    // ---------- Base de données (schéma okapi) ----------
+    private fun rest(
+        method: String, path: String, body: String?, write: Boolean,
+        prefer: String? = null
+    ): String {
+        var attempt = 0
+        while (true) {
+            val h = HashMap<String, String>()
+            h[if (write) "Content-Profile" else "Accept-Profile"] = Config.SCHEMA
+            if (prefer != null) h["Prefer"] = prefer
+            val (code, text) = call(method, "${Config.SUPABASE_URL}/rest/v1/$path", body, s.access, h)
+            if (code in 200..299) return text
+            if ((code == 401 || (code == 400 && text.contains("JWT", true))) && attempt == 0 && refreshToken()) {
+                attempt++
+                continue
+            }
+            if (code == 401) {
+                s.access = ""
+                throw ApiError("Session expirée, reconnectez-vous.", 401)
+            }
+            throw ApiError(errText(code, text), code)
+        }
+    }
+
+    fun select(table: String, query: String): JSONArray = JSONArray(rest("GET", "$table?$query", null, false))
+
+    fun upsert(table: String, rows: JSONArray): JSONArray =
+        JSONArray(
+            rest(
+                "POST", "$table?on_conflict=id", rows.toString(), true,
+                "resolution=merge-duplicates,return=representation"
+            )
+        )
+
+    fun rpc(fn: String, args: JSONObject): String = rest("POST", "rpc/$fn", args.toString(), true)
+
+    fun delete(table: String, query: String) {
+        rest("DELETE", "$table?$query", null, true)
+    }
+
+    fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
+
+    // ---------- Rôle de l'utilisateur ----------
+    /** Recharge l'assemblée et le rôle de l'utilisateur. Retourne false s'il n'appartient à aucune assemblée. */
+    fun loadMembership(): Boolean {
+        val r = select("membres_app", "select=assemblee_id,role,assemblees(nom)&user_id=eq.${s.userId}&limit=1")
+        if (r.length() == 0) return false
+        val m = r.getJSONObject(0)
+        s.assembleeId = m.getString("assemblee_id")
+        s.role = m.getString("role")
+        s.assembleeNom = m.optJSONObject("assemblees")?.optString("nom") ?: ""
+        return true
+    }
+
+    // ---------- Mises à jour de l'application ----------
+    fun latestRelease(): Pair<Int, String>? {
+        val (code, text) = call("GET", Config.RELEASES_API, null, null, mapOf("Accept" to "application/vnd.github+json"))
+        if (code !in 200..299) return null
+        val j = JSONObject(text)
+        val tag = j.optString("tag_name").removePrefix("v")
+        val n = tag.substringAfter('.', "").toIntOrNull() ?: return null
+        val assets = j.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            if (a.optString("name").endsWith(".apk")) return n to a.getString("browser_download_url")
+        }
+        return null
+    }
+}
+
+class Sync(private val db: Db, private val s: Session, private val api: Api) {
+
+    private val lock = Any()
+
+    /** Envoie les modifications locales puis récupère celles des autres. Retourne un message d'erreur ou null. */
+    fun run(): String? = synchronized(lock) {
+        if (!s.loggedIn() || s.assembleeId.isEmpty()) return null
+        try {
+            for (t in Db.TABLES) push(t)
+            for (t in Db.TABLES) pull(t)
+            s.lastSync = System.currentTimeMillis()
+            null
+        } catch (e: ApiError) {
+            e.message
+        } catch (e: java.io.IOException) {
+            "Pas de connexion : les données restent sur le téléphone."
+        } catch (e: Exception) {
+            e.message ?: "Erreur de synchronisation"
+        }
+    }
+
+    private fun push(t: String) {
+        val rows = db.dirtyRows(t)
+        if (rows.isEmpty()) return
+        for (chunk in rows.chunked(200)) {
+            val arr = JSONArray()
+            for (r in chunk) {
+                val c = JSONObject(r.toString())
+                c.remove("updated_at"); c.remove("updated_by")
+                arr.put(c)
+            }
+            val back = api.upsert(t, arr)
+            for (i in 0 until back.length()) db.save(t, back.getJSONObject(i), false)
+        }
+    }
+
+    private fun pull(t: String) {
+        while (true) {
+            val cur = s.cursor(t)
+            var q = "select=*&assemblee_id=eq.${s.assembleeId}&order=updated_at.asc&limit=1000"
+            if (cur.isNotEmpty()) q += "&updated_at=gt.${api.enc(cur)}"
+            val rows = api.select(t, q)
+            var max = cur
+            for (i in 0 until rows.length()) {
+                val o = rows.getJSONObject(i)
+                if (!db.isDirty(t, o.getString("id"))) db.save(t, o, false)
+                val u = o.optString("updated_at")
+                if (u > max) max = u
+            }
+            if (max != cur) s.setCursor(t, max)
+            if (rows.length() < 1000) break
+        }
+    }
+}
