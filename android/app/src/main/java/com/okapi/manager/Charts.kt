@@ -43,7 +43,7 @@ class BarChart(
         val groupW = slot * 0.78f
         val barW = groupW / series.size.coerceAtLeast(1)
 
-        paint.color = Color.parseColor("#D9D2C0")
+        paint.color = Color.parseColor("#DCE5E1")
         paint.strokeWidth = 1f * d
         c.drawLine(left, bottom, right, bottom, paint)
 
@@ -61,7 +61,7 @@ class BarChart(
                 txt.textSize = (if (series.size > 1) 8f else 9f) * d
                 c.drawText(fmt(v), r.centerX(), bottom - h - 3 * d, txt)
             }
-            txt.color = Color.parseColor("#6E6E6E")
+            txt.color = Color.parseColor("#64736E")
             txt.textSize = 9.5f * d
             c.drawText(labels[i], left + slot * i + slot / 2, bottom + 14 * d, txt)
         }
@@ -102,28 +102,28 @@ class ActivityGrid(
         val nameW = width * 0.38f
         val cell = (width - nameW) / 12f
         txt.textSize = 9f * d
-        txt.color = Color.parseColor("#6E6E6E")
+        txt.color = Color.parseColor("#64736E")
         txt.textAlign = Paint.Align.CENTER
         for (i in 0 until 12) c.drawText(monthLabels[i].take(1), nameW + cell * i + cell / 2, 14 * d, txt)
         for ((ri, row) in rows.withIndex()) {
             val y = head + rowH * ri
             if (ri % 2 == 0) {
-                paint.color = Color.parseColor("#F1EBDD")
+                paint.color = Color.parseColor("#EDF2F0")
                 c.drawRect(0f, y, width.toFloat(), y + rowH, paint)
             }
             txt.textAlign = Paint.Align.LEFT
             txt.textSize = 11f * d
-            txt.color = Color.parseColor("#2B2B2B")
+            txt.color = Color.parseColor("#14231F")
             var name = row.first
             while (txt.measureText(name) > nameW - 6 * d && name.length > 3) name = name.dropLast(1)
             c.drawText(name, 4 * d, y + rowH / 2 + 4 * d, txt)
             for (i in 0 until 12) {
                 val st = row.second.getOrElse(i) { -1 }
                 paint.color = when (st) {
-                    2 -> Color.parseColor("#2E5E4E")
-                    1 -> Color.parseColor("#E0A93B")
-                    0 -> Color.parseColor("#D8CFBA")
-                    else -> Color.parseColor("#ECE6D6")
+                    2 -> Color.parseColor("#0F4D3F")
+                    1 -> Color.parseColor("#D9962B")
+                    0 -> Color.parseColor("#CBD6D1")
+                    else -> Color.parseColor("#EAEFED")
                 }
                 val cx = nameW + cell * i + cell / 2
                 val rad = if (st == -1) 2.5f * d else 5.5f * d
@@ -220,5 +220,93 @@ class PdfBuilder {
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { doc.writeTo(it) }
         doc.close()
+    }
+}
+
+/** Palette de l'application. */
+object Ui {
+    val G = Color.parseColor("#0F4D3F")
+    val GD = Color.parseColor("#0A3A2F")
+    val GL = Color.parseColor("#E4EFEA")
+    val AMBER = Color.parseColor("#D9962B")
+    val AMBER_L = Color.parseColor("#FBEFD5")
+    val BLUE = Color.parseColor("#3E7CA6")
+    val BLUE_L = Color.parseColor("#E0EDF6")
+    val BG = Color.parseColor("#F2F5F4")
+    val INK = Color.parseColor("#14231F")
+    val GREY = Color.parseColor("#64736E")
+    val LINE = Color.parseColor("#E1E8E5")
+    val RED = Color.parseColor("#B3261E")
+    val AVATARS = listOf("#0F4D3F", "#3E7CA6", "#B5762A", "#7A4E9C", "#2F8F83", "#A8483F").map { Color.parseColor(it) }
+}
+
+/** Anneau de progression avec un pourcentage au centre. */
+class Ring(ctx: Context, private val pct: Int, private val on: Int, private val off: Int, private val label: String, private val txtColor: Int) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((104 * d).toInt(), (104 * d).toInt())
+    override fun onDraw(c: Canvas) {
+        val sw = 10 * d
+        val r = RectF(sw, sw, width - sw, height - sw)
+        p.strokeWidth = sw; p.color = off
+        c.drawArc(r, 0f, 360f, false, p)
+        p.color = on
+        c.drawArc(r, -90f, 360f * pct.coerceIn(0, 100) / 100f, false, p)
+        t.color = txtColor; t.textSize = 24 * d
+        c.drawText("$pct%", width / 2f, height / 2f + 4 * d, t)
+        t.typeface = Typeface.DEFAULT; t.textSize = 10 * d; t.alpha = 190
+        c.drawText(label, width / 2f, height / 2f + 20 * d, t)
+        t.typeface = Typeface.DEFAULT_BOLD; t.alpha = 255
+    }
+}
+
+/** Icônes simples de la barre de navigation. */
+class NavIcon(ctx: Context, private val kind: Int) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 2f * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    var tint: Int = Ui.GREY
+        set(v) { field = v; invalidate() }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((26 * d).toInt(), (26 * d).toInt())
+    override fun onDraw(c: Canvas) {
+        p.color = tint
+        val u = d
+        when (kind) {
+            0 -> { // accueil
+                val path = android.graphics.Path()
+                path.moveTo(4 * u, 12 * u); path.lineTo(13 * u, 4 * u); path.lineTo(22 * u, 12 * u)
+                path.moveTo(7 * u, 10.5f * u); path.lineTo(7 * u, 21 * u); path.lineTo(19 * u, 21 * u); path.lineTo(19 * u, 10.5f * u)
+                c.drawPath(path, p)
+                c.drawLine(11 * u, 21 * u, 11 * u, 15 * u, p); c.drawLine(15 * u, 21 * u, 15 * u, 15 * u, p)
+                c.drawLine(11 * u, 15 * u, 15 * u, 15 * u, p)
+            }
+            1 -> { // personnes
+                c.drawCircle(10 * u, 9 * u, 3.6f * u, p)
+                c.drawArc(RectF(3 * u, 15 * u, 17 * u, 29 * u), 180f, 180f, false, p)
+                c.drawCircle(18.5f * u, 10 * u, 2.8f * u, p)
+                c.drawArc(RectF(15 * u, 16 * u, 24 * u, 26 * u), 200f, 140f, false, p)
+            }
+            2 -> { // rapports
+                c.drawRoundRect(RectF(5 * u, 4 * u, 21 * u, 23 * u), 3 * u, 3 * u, p)
+                c.drawLine(9 * u, 10 * u, 17 * u, 10 * u, p)
+                c.drawLine(9 * u, 14 * u, 17 * u, 14 * u, p)
+                c.drawLine(9 * u, 18 * u, 13 * u, 18 * u, p)
+            }
+            3 -> { // documents / analyses
+                c.drawLine(5 * u, 22 * u, 21 * u, 22 * u, p)
+                c.drawRoundRect(RectF(6 * u, 13 * u, 10 * u, 22 * u), 1 * u, 1 * u, p)
+                c.drawRoundRect(RectF(11 * u, 7 * u, 15 * u, 22 * u), 1 * u, 1 * u, p)
+                c.drawRoundRect(RectF(16 * u, 3 * u, 20 * u, 22 * u), 1 * u, 1 * u, p)
+            }
+            else -> { // réglages
+                for ((i, y) in listOf(7f, 13f, 19f).withIndex()) {
+                    c.drawLine(4 * u, y * u, 22 * u, y * u, p)
+                    val x = listOf(9f, 17f, 11f)[i]
+                    p.style = Paint.Style.FILL; c.drawCircle(x * u, y * u, 2.6f * u, p); p.style = Paint.Style.STROKE
+                }
+            }
+        }
     }
 }
