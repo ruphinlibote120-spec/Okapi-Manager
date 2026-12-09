@@ -1,0 +1,558 @@
+package com.okapi.manager
+
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.AdapterView
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONObject
+import java.util.Calendar
+
+// ====================================================================== éléments communs
+
+internal fun MainActivity.kpi(c: LinearLayout, items: List<Pair<String, String>>) {
+    val row = LinearLayout(this)
+    row.orientation = LinearLayout.HORIZONTAL
+    for ((i, pair) in items.withIndex()) {
+        val k = LinearLayout(this)
+        k.orientation = LinearLayout.VERTICAL
+        k.background = bg(Color.WHITE, 14, Color.parseColor("#E4DCCB"))
+        k.setPadding(dp(12), dp(10), dp(12), dp(10))
+        k.addView(TextView(this).apply { text = pair.second; textSize = 24f; setTypeface(null, Typeface.BOLD); setTextColor(green) })
+        k.addView(TextView(this).apply { text = pair.first; textSize = 12f; setTextColor(grey) })
+        val lp = LinearLayout.LayoutParams(0, -2, 1f)
+        if (i > 0) lp.leftMargin = dp(8)
+        row.addView(k, lp)
+    }
+    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+}
+
+internal fun MainActivity.yearBar(c: LinearLayout, year: Int, onChange: (Int) -> Unit) {
+    val r = LinearLayout(this)
+    r.orientation = LinearLayout.HORIZONTAL
+    r.gravity = Gravity.CENTER_VERTICAL
+    val prev = TextView(this).apply { text = "◀"; textSize = 22f; setPadding(dp(14), dp(8), dp(14), dp(8)); setTextColor(green) }
+    val next = TextView(this).apply { text = "▶"; textSize = 22f; setPadding(dp(14), dp(8), dp(14), dp(8)); setTextColor(green) }
+    val label = TextView(this).apply {
+        text = "Année de service ${anneeLabel(year)}"; textSize = 16f; gravity = Gravity.CENTER
+        setTypeface(null, Typeface.BOLD); setTextColor(ink)
+    }
+    prev.setOnClickListener { onChange(year - 1) }
+    next.setOnClickListener { onChange(year + 1) }
+    r.addView(prev); r.addView(label, LinearLayout.LayoutParams(0, -2, 1f)); r.addView(next)
+    c.addView(r, LinearLayout.LayoutParams(-1, -2))
+}
+
+internal fun MainActivity.tableRow(parent: LinearLayout, cells: List<String>, weights: List<Float>, bold: Boolean, shade: Boolean = false) {
+    val r = LinearLayout(this)
+    r.orientation = LinearLayout.HORIZONTAL
+    r.gravity = Gravity.CENTER_VERTICAL
+    if (shade) r.setBackgroundColor(Color.parseColor("#EFE8D6"))
+    r.setPadding(dp(8), dp(9), dp(8), dp(9))
+    for ((i, t) in cells.withIndex()) {
+        val tv = TextView(this)
+        tv.text = t; tv.textSize = 13.5f; tv.setTextColor(ink)
+        if (bold) tv.setTypeface(null, Typeface.BOLD)
+        if (i > 0) tv.gravity = Gravity.CENTER
+        r.addView(tv, LinearLayout.LayoutParams(0, -2, weights[i]))
+    }
+    parent.addView(r, LinearLayout.LayoutParams(-1, -2))
+}
+
+internal fun MainActivity.chartCard(c: LinearLayout, title: String, sub: String? = null, chart: View) {
+    val k = card(c, 10)
+    text(k, title, 15f, true)
+    if (sub != null) text(k, sub, 12f, color = grey, top = 2)
+    k.addView(chart, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+}
+
+private var anneeReunions = serviceYearStart(currentMonthIso())
+private var anneeS10 = serviceYearStart(currentMonthIso())
+
+// ====================================================================== tableau de bord
+
+internal fun MainActivity.dashboardScreen() {
+    screen("Tableau de bord", { home() }, refresh = { if (titleView.text == "Tableau de bord") dashboardScreen() }) { c ->
+        monthBar(c) { dashboardScreen() }
+        val book = Book(db)
+        val m = moisCourant
+        val start = serviceYearStart(m)
+        val membres = book.membres
+        val participants = membres.count { book.participe(it.str("id"), m) }
+        val remis = membres.count { book.aRapport(it.str("id"), m) }
+        val one = book.s1(m)
+        val inactifs = membres.size - one.actifs
+        val taux = if (membres.isEmpty()) 0 else participants * 100 / membres.size
+        val cours = one.procCours + one.auxCours + one.permCours + one.specCours + one.missCours
+        val heures = one.auxHeures + one.permHeures + one.specHeures + one.missHeures
+
+        text(c, "${membres.size} proclamateur(s) dans l'assemblée", 13f, color = grey, top = 2)
+        kpi(c, listOf("Proclamateurs actifs" to "${one.actifs}", "Inactifs (6 mois)" to "$inactifs"))
+        kpi(c, listOf("Ont participé ce mois" to "$participants / ${membres.size}", "Taux de participation" to "$taux %"))
+        kpi(c, listOf("Cours bibliques" to "$cours", "Heures (pionniers)" to fmtNum(heures)))
+        kpi(c, listOf("Pionniers auxiliaires" to "${one.auxFiches}", "Pionniers permanents" to "${one.permFiches}"))
+        kpi(c, listOf("Pionniers spéciaux" to "${one.specFiches}", "Missionnaires" to "${one.missFiches}"))
+        val mw = book.moyenneReunion(m, "weekend")
+        val ms = book.moyenneReunion(m, "semaine")
+        kpi(c, listOf("Assistance week-end" to (mw?.toString() ?: "—"), "Assistance semaine" to (ms?.toString() ?: "—")))
+        kpi(c, listOf("Rapports manquants" to "${membres.size - remis}", "Rapports enregistrés" to "$remis"))
+
+        val serie = book.serie(start)
+        val labels = serie.map { shortMonth(it.mois) }
+        val vert = Color.parseColor("#2E5E4E")
+        val brun = Color.parseColor("#B07A3C")
+        val sable = Color.parseColor("#7B9E89")
+        text(c, "Année de service ${anneeLabel(start)}", 17f, true, green, 22)
+        chartCard(c, "Proclamateurs ayant participé", "par mois",
+            BarChart(this, labels, listOf(serie.map { it.participants.toFloat() }), listOf(vert)))
+        chartCard(c, "Cours bibliques", "par mois",
+            BarChart(this, labels, listOf(serie.map { it.cours.toFloat() }), listOf(brun)))
+        chartCard(c, "Heures de prédication", "pionniers et missionnaires, par mois",
+            BarChart(this, labels, listOf(serie.map { it.heures.toFloat() }), listOf(sable)))
+        chartCard(c, "Assistance moyenne aux réunions", "par mois",
+            BarChart(this, labels,
+                listOf(serie.map { it.moySemaine?.toFloat() }, serie.map { it.moyWeekend?.toFloat() }),
+                listOf(vert, brun), listOf("Semaine", "Week-end")))
+
+        // Listes de suivi
+        val sans = membres.filter { !book.aRapport(it.str("id"), m) }
+        val k1 = card(c, 14)
+        text(k1, "Sans rapport en ${Labels.moisLong(m).lowercase()} (${sans.size})", 15f, true)
+        if (sans.isEmpty()) text(k1, "Tous les rapports sont saisis.", 13f, color = grey, top = 4)
+        for (p in sans) {
+            val t = text(k1, "• " + nomComplet(p), 14f, top = 6)
+            t.setOnClickListener { rapportEdit(p.str("id"), m) { dashboardScreen() } }
+        }
+        val irr = book.irreguliers(start, m)
+        val k2 = card(c, 10)
+        text(k2, "À encourager : participation irrégulière (${irr.size})", 15f, true)
+        text(k2, "Moins de 60 % des mois écoulés de l'année de service.", 12f, color = grey, top = 2)
+        if (irr.isEmpty()) text(k2, "Aucun pour l'instant.", 13f, color = grey, top = 4)
+        for ((p, rate) in irr) {
+            val t = text(k2, "• ${nomComplet(p)} — $rate %", 14f, top = 6)
+            t.setOnClickListener { ficheScreen(p.str("id")) }
+        }
+        val ina = book.inactifsActuels(m)
+        val k3 = card(c, 10)
+        text(k3, "Inactifs : aucune activité depuis 6 mois (${ina.size})", 15f, true)
+        if (ina.isEmpty()) text(k3, "Aucun.", 13f, color = grey, top = 4)
+        for (p in ina) {
+            val t = text(k3, "• " + nomComplet(p), 14f, top = 6)
+            t.setOnClickListener { ficheScreen(p.str("id")) }
+        }
+
+        // Grille d'activité de chaque proclamateur
+        text(c, "Suivi de chaque proclamateur", 17f, true, green, 22)
+        val ref = currentMonthIso()
+        val months = serviceMonths(start)
+        val rows = membres.map { p ->
+            val pid = p.str("id")
+            nomCourt(p) to months.map { mo ->
+                when {
+                    book.participe(pid, mo) -> 2
+                    book.aRapport(pid, mo) -> 1
+                    mo <= ref -> 0
+                    else -> -1
+                }
+            }
+        }
+        val kg = card(c, 8)
+        text(kg, "Septembre à août · ● a participé  ● rapport sans participation  ● aucun rapport", 11.5f, color = grey)
+        if (rows.isEmpty()) text(kg, "Aucun proclamateur.", 13f, color = grey, top = 6)
+        else kg.addView(ActivityGrid(this, rows, months.map { shortMonth(it) }), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+        button(c, "Rapport mensuel S-1", false, 16) { s1Screen() }
+        button(c, "Analyse annuelle S-10", false, 6) { s10Screen() }
+    }
+}
+
+// ====================================================================== S-88 : assistance aux réunions
+
+internal fun MainActivity.reunionsScreen() {
+    screen("Assistance aux réunions", { home() }, refresh = { if (titleView.text == "Assistance aux réunions") reunionsScreen() }) { c ->
+        yearBar(c, anneeReunions) { anneeReunions = it; reunionsScreen() }
+        text(c, "Relevé S-88 : nombre de réunions et assistance totale de chaque mois.", 13f, color = grey, top = 4)
+        val book = Book(db)
+        for (m in serviceMonths(anneeReunions)) {
+            val k = card(c, 8)
+            text(k, Labels.moisLong(m), 15f, true)
+            for ((type, lab) in listOf("semaine" to "Réunion de semaine", "weekend" to "Réunion de week-end")) {
+                val r = book.reunion(m, type)
+                val sub = if (r == null) "À saisir" else {
+                    val n = r.optInt("nombre_reunions"); val t = r.optInt("assistance_totale")
+                    val moy = book.moyenneReunion(m, type)
+                    "$n réunion(s) · total $t · moyenne ${moy ?: "—"}"
+                }
+                val line = LinearLayout(this)
+                line.orientation = LinearLayout.VERTICAL
+                line.setPadding(0, dp(8), 0, dp(4))
+                line.addView(TextView(this).apply { text = lab; textSize = 12f; setTextColor(grey) })
+                line.addView(TextView(this).apply { text = sub; textSize = 14.5f; setTextColor(if (r == null) green else ink) })
+                line.setOnClickListener { reunionDialog(m, type, lab) }
+                k.addView(line)
+            }
+        }
+        val t = book.s10(anneeReunions)
+        val k = card(c, 12)
+        text(k, "Assistance moyenne pour l'année", 15f, true)
+        text(k, "Réunion de semaine : ${t.moyenneSemaine ?: "—"}", 14f, top = 6)
+        text(k, "Réunion de week-end : ${t.moyenneWeekend ?: "—"}", 14f, top = 2)
+        text(k, "Somme des moyennes mensuelles divisée par 12.", 12f, color = grey, top = 4)
+    }
+}
+
+private fun MainActivity.reunionDialog(mois: String, type: String, lab: String) {
+    if (!s.canWrite()) { toast("Consultation seulement."); return }
+    val id = reunionId(s.assembleeId, mois, type)
+    val ex = db.get("reunions", id)?.takeIf { it.isNull("deleted_at") }
+    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+    val n = field(box, "Nombre de réunions", ex?.optInt("nombre_reunions")?.takeIf { it > 0 }?.toString() ?: "", InputType.TYPE_CLASS_NUMBER)
+    val t = field(box, "Assistance totale", ex?.optInt("assistance_totale")?.takeIf { it > 0 }?.toString() ?: "", InputType.TYPE_CLASS_NUMBER)
+    val b = AlertDialog.Builder(this).setTitle("$lab · ${Labels.moisLong(mois)}").setView(box)
+        .setPositiveButton("Enregistrer") { _, _ ->
+            val o = ex ?: JSONObject().apply {
+                put("id", id); put("assemblee_id", s.assembleeId); put("mois", mois); put("type", type)
+            }
+            o.put("nombre_reunions", n.text.toString().toIntOrNull() ?: 0)
+            o.put("assistance_totale", t.text.toString().toIntOrNull() ?: 0)
+            o.put("deleted_at", JSONObject.NULL)
+            db.save("reunions", o, true)
+            syncSoon(); reunionsScreen()
+        }
+        .setNegativeButton("Annuler", null)
+    if (ex != null) b.setNeutralButton("Effacer") { _, _ ->
+        ex.put("deleted_at", nowIso()); db.save("reunions", ex, true); syncSoon(); reunionsScreen()
+    }
+    b.show()
+}
+
+// ====================================================================== S-1 : rapport mensuel de l'assemblée
+
+internal fun MainActivity.s1Screen() {
+    screen("Rapport S-1", { home() }, refresh = { if (titleView.text == "Rapport S-1") s1Screen() }) { c ->
+        monthBar(c) { s1Screen() }
+        val o = Book(db).s1(moisCourant)
+        text(c, "ACTIVITÉ DE PRÉDICATION ET ASSISTANCE AUX RÉUNIONS DE L'ASSEMBLÉE LOCALE", 12.5f, true, grey, 4)
+        val h = card(c, 8)
+        text(h, s.assembleeNom, 15f, true)
+        val loc = listOf(s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(", ")
+        text(h, (if (loc.isBlank()) "Ville et province non renseignées" else loc) +
+            (if (s.aNumero.isNotBlank()) " · n° ${s.aNumero}" else ""), 13f, color = grey, top = 2)
+        if (loc.isBlank() && s.isAdmin()) button(h, "Compléter les informations de l'assemblée", false, 8) { assembleeDialog() }
+
+        val w = listOf(2.3f, 1.3f, 1.3f, 1.2f)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bg(Color.WHITE, 10, Color.parseColor("#E4DCCB"))
+        }
+        c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        tableRow(box, listOf("", "Fiches", "Cours bibliques", "Heures"), w, true, true)
+        tableRow(box, listOf("Proclamateurs", "${o.procFiches}", "${o.procCours}", "—"), w, false)
+        tableRow(box, listOf("Pionniers auxiliaires", "${o.auxFiches}", "${o.auxCours}", fmtNum(o.auxHeures)), w, false)
+        tableRow(box, listOf("Pionniers permanents", "${o.permFiches}", "${o.permCours}", fmtNum(o.permHeures)), w, false)
+        kpi(c, listOf("Proclamateurs actifs" to "${o.actifs}", "Assistance moyenne week-end" to (o.assistanceWeekend?.toString() ?: "—")))
+        if (o.assistanceWeekend == null) text(c, "Saisissez l'assistance de ce mois dans « Assistance aux réunions ».", 12f, color = grey, top = 4)
+
+        val k = card(c, 12)
+        text(k, "Suivis à part (non comptés dans le tableau)", 14f, true)
+        text(k, "Pionniers spéciaux : ${o.specFiches} fiche(s) · ${o.specCours} cours · ${fmtNum(o.specHeures)} h", 13.5f, top = 6)
+        text(k, "Missionnaires : ${o.missFiches} fiche(s) · ${o.missCours} cours · ${fmtNum(o.missHeures)} h", 13.5f, top = 2)
+
+        button(c, "Exporter le S-1 en PDF", true, 14) {
+            val b = PdfBuilder()
+            b.title("ACTIVITÉ DE PRÉDICATION ET ASSISTANCE AUX RÉUNIONS")
+            b.text("DE L'ASSEMBLÉE LOCALE", true)
+            b.space(6f)
+            b.line("Assemblée", s.assembleeNom)
+            b.line("Ville / Province", loc.ifBlank { "—" })
+            b.line("Numéro de l'assemblée", s.aNumero.ifBlank { "—" })
+            b.line("Rapport de", Labels.moisLong(moisCourant))
+            b.space(10f)
+            b.table(
+                listOf("", "Nombre de fiches d'activité", "Cours bibliques", "Heures"),
+                listOf(
+                    listOf("Proclamateurs", "${o.procFiches}", "${o.procCours}", ""),
+                    listOf("Pionniers auxiliaires", "${o.auxFiches}", "${o.auxCours}", fmtNum(o.auxHeures)),
+                    listOf("Pionniers permanents", "${o.permFiches}", "${o.permCours}", fmtNum(o.permHeures))
+                ), listOf(2.2f, 2f, 1.5f, 1.2f)
+            )
+            b.line("Proclamateurs actifs", "${o.actifs}")
+            b.line("Assistance moyenne à la réunion de week-end", o.assistanceWeekend?.toString() ?: "—")
+            b.space(8f)
+            b.text("Suivis à part : pionniers spéciaux ${o.specFiches} fiche(s), ${o.specCours} cours, ${fmtNum(o.specHeures)} h ; missionnaires ${o.missFiches} fiche(s), ${o.missCours} cours, ${fmtNum(o.missHeures)} h.")
+            sharePdf(b, "S-1 ${Labels.moisLong(moisCourant)}")
+        }
+    }
+}
+
+// ====================================================================== S-10 : analyse annuelle
+
+internal fun MainActivity.s10Screen() {
+    screen("Analyse annuelle S-10", { home() }, refresh = { if (titleView.text == "Analyse annuelle S-10") s10Screen() }) { c ->
+        yearBar(c, anneeS10) { anneeS10 = it; s10Screen() }
+        val t = Book(db).s10(anneeS10)
+        text(c, "À saisir sur JW Hub avant le 20 septembre. Calculé d'après les S-21 et le S-88 de l'année.", 12.5f, color = grey, top = 4)
+
+        val k = card(c, 10)
+        text(k, s.assembleeNom, 15f, true)
+        text(k, "Assistance moyenne aux réunions", 14f, true, green, 10)
+        text(k, "Réunion de week-end : ${t.moyenneWeekend ?: "—"}  (${t.moisWeekend} mois saisis)", 14f, top = 4)
+        text(k, "Réunion de semaine : ${t.moyenneSemaine ?: "—"}  (${t.moisSemaine} mois saisis)", 14f, top = 2)
+        if (t.moisWeekend in 1..11 || t.moisSemaine in 1..11)
+            text(k, "Année incomplète : la moyenne est faite sur les mois saisis.", 12f, color = grey, top = 4)
+
+        kpi(c, listOf("Proclamateurs actifs" to "${t.actifs}", "Proclamateurs inactifs" to "${t.inactifs}"))
+        kpi(c, listOf("Redevenus actifs" to "${t.redevenus}", "Sourds (langue des signes)" to "${t.sourds}"))
+        kpi(c, listOf("Aveugles" to "${t.aveugles}", "Privés de liberté" to "${t.prives}"))
+        text(c, "Actifs : activité au moins une fois de mars à août. Inactifs : six mois sans activité, le sixième tombant dans l'année. Redevenus actifs : activité rapportée de nouveau après au moins six mois d'inactivité.", 12f, color = grey, top = 8)
+
+        val tk = card(c, 12)
+        text(tk, "Territoires", 14f, true, green)
+        text(tk, "Nombre de territoires : " + (if (s.terrTotal >= 0) s.terrTotal.toString() else "non renseigné"), 14f, top = 6)
+        text(tk, "Non travaillés pendant l'année : " + (if (s.terrNon >= 0) s.terrNon.toString() else "non renseigné"), 14f, top = 2)
+        text(tk, "Accepterait des groupes de la filiale : " + (when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." }), 14f, top = 2)
+        if (s.isAdmin()) button(tk, "Modifier ces informations", false, 8) { assembleeDialog() }
+
+        button(c, "Exporter le S-10 en PDF", true, 14) {
+            val b = PdfBuilder()
+            b.title("RAPPORT D'ANALYSE DE L'ASSEMBLÉE LOCALE")
+            b.line("Assemblée", s.assembleeNom)
+            b.line("Ville / Province", listOf(s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "—" })
+            b.line("Numéro de l'assemblée", s.aNumero.ifBlank { "—" })
+            b.line("Année de service", anneeLabel(anneeS10))
+            b.space(8f)
+            b.line("Assistance moyenne — réunion de week-end", t.moyenneWeekend?.toString() ?: "—")
+            b.line("Assistance moyenne — réunion de semaine", t.moyenneSemaine?.toString() ?: "—")
+            b.line("Proclamateurs actifs", "${t.actifs}")
+            b.line("Proclamateurs inactifs", "${t.inactifs}")
+            b.line("Proclamateurs redevenus actifs", "${t.redevenus}")
+            b.line("Proclamateurs sourds (langue des signes)", "${t.sourds}")
+            b.line("Proclamateurs aveugles", "${t.aveugles}")
+            b.line("Proclamateurs dans des lieux de privation de liberté", "${t.prives}")
+            b.line("Nombre de territoires", if (s.terrTotal >= 0) s.terrTotal.toString() else "—")
+            b.line("Territoires non travaillés", if (s.terrNon >= 0) s.terrNon.toString() else "—")
+            b.line("La filiale peut envoyer des groupes", when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." })
+            sharePdf(b, "S-10 ${anneeLabel(anneeS10)}")
+        }
+    }
+}
+
+internal fun MainActivity.assembleeDialog() {
+    val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+    val nom = field(box, "Nom de l'assemblée", s.assembleeNom)
+    val ville = field(box, "Ville", s.aVille)
+    val prov = field(box, "Département, province ou État", s.aProvince)
+    val num = field(box, "Numéro de l'assemblée", s.aNumero, InputType.TYPE_CLASS_TEXT)
+    val tot = field(box, "Nombre de territoires", if (s.terrTotal >= 0) s.terrTotal.toString() else "", InputType.TYPE_CLASS_NUMBER)
+    val non = field(box, "Territoires non travaillés dans l'année", if (s.terrNon >= 0) s.terrNon.toString() else "", InputType.TYPE_CLASS_NUMBER)
+    val aideKeys = listOf("", "oui", "non")
+    val sp = spinner(box, "Accepterait des groupes envoyés par la filiale", listOf("S.o.", "Oui", "Non"), aideKeys.indexOf(s.aide).coerceAtLeast(0))
+    AlertDialog.Builder(this).setTitle("Informations de l'assemblée").setView(android.widget.ScrollView(this).apply { addView(box) })
+        .setPositiveButton("Enregistrer") { _, _ ->
+            val args = JSONObject()
+                .put("p_assemblee", s.assembleeId)
+                .put("p_nom", nom.text.toString().trim())
+                .put("p_ville", ville.text.toString().trim())
+                .put("p_province", prov.text.toString().trim())
+                .put("p_numero", num.text.toString().trim())
+                .put("p_territoires_total", tot.text.toString().toIntOrNull() ?: JSONObject.NULL)
+                .put("p_territoires_non_travailles", non.text.toString().toIntOrNull() ?: JSONObject.NULL)
+                .put("p_accepte_aide", when (aideKeys[sp.selectedItemPosition]) { "oui" -> true; "non" -> false; else -> JSONObject.NULL })
+            Thread {
+                try {
+                    api.rpc("modifier_assemblee", args)
+                    api.loadMembership()
+                    runOnUiThread { toast("Enregistré."); again?.invoke() }
+                } catch (x: Exception) {
+                    runOnUiThread { toast(x.message ?: "Connexion requise pour modifier ces informations.") }
+                }
+            }.start()
+        }
+        .setNegativeButton("Annuler", null).show()
+}
+
+// ====================================================================== visite du responsable de circonscription (S-61)
+
+private val S61_PAGE1: List<Pair<String, List<Pair<String, String>>>> = listOf(
+    "Coordinateur du collège des anciens" to listOf(
+        "nominations" to "Noms des frères dont la nomination ou la radiation est recommandée (formulaire S-62 envoyé au moins un mois avant la visite)",
+        "ordre_jour" to "Points à inclure dans l'ordre du jour de la réunion avec les anciens",
+        "visites_pastorales" to "Liste de ceux que le responsable de circonscription visitera",
+        "hote" to "Nom et coordonnées de l'hôte du responsable de circonscription",
+        "repas" to "Noms des proclamateurs qui offriront les repas du midi",
+        "page2" to "Une réponse cochée pour chaque question de la page 2 (voir plus bas)"
+    ),
+    "Secrétaire" to listOf(
+        "s88" to "Relevés de l'assistance aux réunions (S-88)",
+        "comptes" to "Dossier courant des comptes, dossier des approbations permanentes et deux derniers rapports d'audit de l'assemblée",
+        "comptes_salle" to "Documents comptables du comité de gestion de la salle du Royaume (si l'assemblée est l'assemblée de correspondance)",
+        "coordonnees" to "Coordonnées de tous les proclamateurs"
+    ),
+    "Responsable de la prédication" to listOf(
+        "s13" to "Fiches Registre d'attribution des territoires (S-13)",
+        "s28" to "État mensuel du stock de publications (S-28), si l'assemblée est coordinatrice pour sa langue",
+        "territoires" to "Territoires variés pour la semaine (et liste des lieux de témoignage public)",
+        "predication_rc" to "Liste des proclamateurs qui prêcheront avec le responsable de circonscription ou sa femme"
+    )
+)
+
+private val S61_PAGE2: List<Pair<String, String>> = listOf(
+    "q_jwhub_contacts" to "Les coordonnées du coordinateur du collège des anciens et du secrétaire sur JW Hub sont-elles à jour ?",
+    "q_offrande" to "L'assemblée a-t-elle approuvé une résolution pour soutenir l'œuvre mondiale par une offrande mensuelle ?",
+    "q_donnees_membres" to "Les données des membres sont-elles mises à jour selon les instructions sur JW Hub (S-135) ?",
+    "q_pionnier_radie" to "Si un pionnier permanent a été radié ou a changé de nom ou d'assemblée, la filiale en a-t-elle été informée ?",
+    "q_renvois" to "La filiale a-t-elle été informée des renvois ou retraits volontaires depuis la dernière visite ?",
+    "q_reintegrations" to "La filiale a-t-elle été informée des réintégrations ou décès de personnes renvoyées ou retirées ?",
+    "q_restrictions" to "Si un comité d'anciens a imposé des restrictions à un proclamateur, ses progrès spirituels sont-ils suivis de près ?",
+    "q_faute_grave" to "Pour un proclamateur dans une forme de service (Guide pastoral ch. 6 § 12-13) accusé d'une faute grave ou l'ayant confessée, le département pour le service ou le Béthel ont-ils été consultés ?",
+    "q_lettre_intro" to "Une lettre d'introduction a-t-elle été envoyée pour tout proclamateur qui a quitté l'assemblée ?",
+    "q_dossier" to "Les instructions du Guide pastoral (ch. 17) sur le dossier de l'assemblée et la durée de conservation des documents sont-elles suivies ?",
+    "q_groupe_publications" to "La filiale a-t-elle été informée de tout changement dans le groupe pour les publications ?",
+    "q_catastrophes" to "Le collège des anciens applique-t-il les dernières instructions sur la préparation aux catastrophes (liste à jour des coordonnées et contacts d'urgence de tous les proclamateurs) ?",
+    "q_to5" to "Après un rapport d'incident et de risque (TO-5), le nécessaire a-t-il été fait pour éviter que la situation se reproduise ?",
+    "q_incarcere" to "Si un proclamateur incarcéré ne reçoit pas d'aide spirituelle, l'assemblée référente de l'établissement en a-t-elle été informée ?",
+    "q_isoles" to "Des dispositions ont-elles été prises pour prendre soin des proclamateurs qui vivent dans des endroits isolés ?"
+)
+
+internal fun MainActivity.visitesScreen() {
+    screen("Visite du responsable de circonscription", { home() }, refresh = { if (titleView.text == "Visite du responsable de circonscription") visitesScreen() }) { c ->
+        text(c, "Préparation de la semaine de visite d'après le formulaire S-61 : cochez ou décochez chaque élément.", 13f, color = grey)
+        if (s.canWrite()) button(c, "+ Nouvelle visite", true, 10) {
+            val cal = Calendar.getInstance()
+            DatePickerDialog(this, { _, y, mo, d ->
+                val v = JSONObject().apply {
+                    put("id", newId()); put("assemblee_id", s.assembleeId)
+                    put("date_visite", String.format("%04d-%02d-%02d", y, mo + 1, d))
+                    put("items", JSONObject()); put("notes", JSONObject.NULL); put("deleted_at", JSONObject.NULL)
+                }
+                db.save("visites", v, true)
+                syncSoon()
+                visiteScreen(v.str("id"))
+            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+        }
+        val list = db.all("visites").sortedByDescending { it.str("date_visite") }
+        if (list.isEmpty()) text(c, "Aucune visite enregistrée.", 15f, color = grey, top = 14)
+        for (v in list) {
+            val (done, total) = visiteProgress(v)
+            val k = card(c, 10)
+            text(k, "Visite du ${v.str("date_visite").let { it.substring(8, 10) + "/" + it.substring(5, 7) + "/" + it.substring(0, 4) }}", 16f, true)
+            text(k, "$done / $total éléments prêts", 13f, color = grey, top = 2)
+            k.setOnClickListener { visiteScreen(v.str("id")) }
+        }
+    }
+}
+
+private fun MainActivity.visiteProgress(v: JSONObject): Pair<Int, Int> {
+    val items = v.optJSONObject("items") ?: JSONObject()
+    val membres = Book(db).membres
+    var done = 0; var total = 0
+    for ((_, list) in S61_PAGE1) for ((key, _) in list) {
+        total++; if (items.optBoolean("chk:$key")) done++
+    }
+    total++; if (membres.isNotEmpty() && membres.all { items.optBoolean("s21:${it.str("id")}") }) done++
+    for ((key, _) in S61_PAGE2) { total++; if (items.optString("q:$key").isNotEmpty()) done++ }
+    return done to total
+}
+
+private val visiteHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+internal fun MainActivity.visiteScreen(id: String) {
+    val v = db.get("visites", id) ?: return
+    val ro = !s.canWrite()
+    val items = v.optJSONObject("items") ?: JSONObject().also { v.put("items", it) }
+    val book = Book(db)
+    val dv = v.str("date_visite")
+    fun save() {
+        db.save("visites", v, true)
+        visiteHandler.removeCallbacksAndMessages(null)
+        visiteHandler.postDelayed({ syncSoon() }, 2000)
+    }
+    screen("Visite du ${dv.substring(8, 10)}/${dv.substring(5, 7)}/${dv.substring(0, 4)}", { visitesScreen() }) { c ->
+        val prog = text(c, "", 14f, true, green)
+        fun refreshProg() {
+            val (d, t) = visiteProgress(v)
+            prog.text = "Préparation : $d / $t éléments prêts"
+        }
+        refreshProg()
+
+        fun check(parent: LinearLayout, key: String, label: String, info: String? = null) {
+            val cb = CheckBox(this)
+            cb.text = label; cb.textSize = 14f; cb.setTextColor(ink)
+            cb.isChecked = items.optBoolean(key)
+            cb.isEnabled = !ro
+            cb.setOnCheckedChangeListener { _, on -> items.put(key, on); save(); refreshProg() }
+            parent.addView(cb, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            if (info != null) text(parent, info, 12f, color = Color.parseColor("#9A6B12")).setPadding(dp(32), 0, 0, dp(4))
+        }
+
+        // Infos automatiques
+        val vm = dv.substring(0, 7) + "-01"
+        val due = minOf(addMonths(vm, -1), addMonths(currentMonthIso(), -1))
+        val ys = serviceYearStart(due)
+        val sansTel = book.membres.count { it.str("telephone").isBlank() }
+        val sansUrg = book.membres.count { it.str("contact_urgence").isBlank() }
+        val moisS88 = serviceMonths(ys).filter { it <= due }.count { book.reunion(it, "semaine") == null || book.reunion(it, "weekend") == null }
+
+        for ((section, list) in S61_PAGE1) {
+            val k = card(c, 12)
+            text(k, section, 15f, true, green)
+            for ((key, label) in list) {
+                val info = when (key) {
+                    "coordonnees" -> if (sansTel + sansUrg > 0) "$sansTel sans téléphone · $sansUrg sans contact d'urgence" else null
+                    "s88" -> if (moisS88 > 0) "$moisS88 mois du relevé S-88 incomplets" else null
+                    else -> null
+                }
+                check(k, "chk:$key", label, info)
+            }
+            if (section == "Secrétaire") {
+                text(k, "Fiches S-21 (année de service ${anneeLabel(ys)})", 14f, true, ink, 12)
+                val manque = ArrayList<String>()
+                for (p in book.membres) {
+                    val pid = p.str("id")
+                    val vides = serviceMonths(ys).filter { it <= due && !book.aRapport(pid, it) }
+                    val info = if (vides.isEmpty()) "Tous les mois sont remplis" else "Mois sans rapport : " + vides.joinToString(", ") { shortMonth(it) }
+                    if (vides.isNotEmpty()) manque.add(pid)
+                    check(k, "s21:$pid", "${nomComplet(p)}", info)
+                }
+                if (book.membres.isEmpty()) text(k, "Aucun proclamateur.", 13f, color = grey, top = 4)
+            }
+        }
+
+        val k2 = card(c, 12)
+        text(k2, "Questions de la page 2", 15f, true, green)
+        text(k2, "Une réponse est demandée pour chaque question.", 12f, color = grey, top = 2)
+        val keys = listOf("", "oui", "non", "so")
+        for ((key, label) in S61_PAGE2) {
+            text(k2, label, 13.5f, top = 12)
+            val sp = spinner(k2, "", listOf("— non répondu", "Oui", "Non", "S.o."), keys.indexOf(items.optString("q:$key")).coerceAtLeast(0))
+            sp.isEnabled = !ro
+            sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, vw: View?, pos: Int, i: Long) {
+                    if (items.optString("q:$key") != keys[pos]) { items.put("q:$key", keys[pos]); save(); refreshProg() }
+                }
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+        }
+
+        val notes = field(c, "Notes", v.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
+        notes.isEnabled = !ro
+        if (!ro) {
+            button(c, "Enregistrer les notes", true, 12) {
+                val t = notes.text.toString().trim()
+                v.put("notes", if (t.isEmpty()) JSONObject.NULL else t)
+                save(); toast("Enregistré.")
+            }
+            button(c, "Supprimer cette visite", false, 6) {
+                confirm("Supprimer cette visite et sa liste de préparation ?", "Supprimer") {
+                    v.put("deleted_at", nowIso()); db.save("visites", v, true); syncSoon(); visitesScreen()
+                }
+            }
+        }
+    }
+}

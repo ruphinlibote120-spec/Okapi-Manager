@@ -43,7 +43,7 @@ import java.io.File
 import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
-private val NOTES: List<Pair<Int, List<String>>> = listOf(
+internal val NOTES: List<Pair<Int, List<String>>> = listOf(
     1 to listOf(
         "Première version d'Okapi Manager.",
         "Fiches des proclamateurs : identité, contact, statut, groupe, privilèges, baptême.",
@@ -51,34 +51,42 @@ private val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Résumé du mois et liste des rapports manquants.",
         "Synchronisation entre plusieurs téléphones, avec fonctionnement hors connexion.",
         "Invitations par code pour ajouter des utilisateurs (administrateur, secrétaire, lecteur)."
+    ),
+    2 to listOf(
+        "Nouveau tableau de bord : indicateurs du mois, graphiques de l'année de service, suivi de chaque proclamateur.",
+        "Fiche du proclamateur alignée sur la S-21, avec la grille des 12 mois, les totaux et l'export PDF.",
+        "Saisie du rapport mensuel selon la S-4 : participation, cours bibliques, pionnier auxiliaire, heures, observations.",
+        "Assistance aux réunions (S-88), rapport mensuel S-1 et analyse annuelle S-10, calculés automatiquement, avec export PDF.",
+        "Pionniers spéciaux et missionnaires suivis à part, hors des trois lignes du S-1.",
+        "Préparation de la visite du responsable de circonscription (S-61) : cases à cocher et questions de la page 2."
     )
 )
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var s: Session
-    private lateinit var db: Db
-    private lateinit var api: Api
-    private lateinit var sync: Sync
+    internal lateinit var s: Session
+    internal lateinit var db: Db
+    internal lateinit var api: Api
+    internal lateinit var sync: Sync
 
-    private lateinit var titleView: TextView
-    private lateinit var backView: TextView
-    private lateinit var syncView: TextView
-    private lateinit var scroll: ScrollView
-    private lateinit var content: LinearLayout
+    internal lateinit var titleView: TextView
+    internal lateinit var backView: TextView
+    internal lateinit var syncView: TextView
+    internal lateinit var scroll: ScrollView
+    internal lateinit var content: LinearLayout
 
-    private var backAction: (() -> Unit)? = null
-    private var again: (() -> Unit)? = null
-    private val main = Handler(Looper.getMainLooper())
+    internal var backAction: (() -> Unit)? = null
+    internal var again: (() -> Unit)? = null
+    internal val main = Handler(Looper.getMainLooper())
 
-    private var pendingUpdate: Pair<Int, String>? = null
-    private var moisCourant: String = previousMonth()
-    private var syncing = false
-    private var syncMessage: String? = null
+    internal var pendingUpdate: Pair<Int, String>? = null
+    internal var moisCourant: String = previousMonth()
+    internal var syncing = false
+    internal var syncMessage: String? = null
 
-    private val green = Color.parseColor("#2E5E4E")
-    private val ink = Color.parseColor("#2B2B2B")
-    private val grey = Color.parseColor("#6E6E6E")
+    internal val green = Color.parseColor("#2E5E4E")
+    internal val ink = Color.parseColor("#2B2B2B")
+    internal val grey = Color.parseColor("#6E6E6E")
 
     // ------------------------------------------------------------------ cycle de vie
 
@@ -136,12 +144,12 @@ class MainActivity : AppCompatActivity() {
         checkUpdate()
     }
 
-    private fun goBack() {
+    internal fun goBack() {
         val b = backAction
         if (b != null) b() else finish()
     }
 
-    private fun route() {
+    internal fun route() {
         when {
             !s.loggedIn() -> authScreen()
             s.assembleeId.isEmpty() -> afterLogin()
@@ -154,18 +162,18 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ utilitaires d'interface
 
-    private fun dp(i: Int) = (i * resources.displayMetrics.density).toInt()
+    internal fun dp(i: Int) = (i * resources.displayMetrics.density).toInt()
 
-    private fun bg(color: Int, radius: Int = 12, stroke: Int? = null) = GradientDrawable().apply {
+    internal fun bg(color: Int, radius: Int = 12, stroke: Int? = null) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(radius).toFloat()
         if (stroke != null) setStroke(dp(1), stroke)
     }
 
-    private fun bg(f: () -> Unit) = main.post { f() }
+    internal fun bg(f: () -> Unit) = main.post { f() }
 
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
+    internal fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
 
-    private fun screen(
+    internal fun screen(
         title: String, back: (() -> Unit)?, refresh: (() -> Unit)? = null,
         build: (LinearLayout) -> Unit
     ) {
@@ -179,7 +187,7 @@ class MainActivity : AppCompatActivity() {
         syncView.visibility = if (s.loggedIn() && s.assembleeId.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
-    private fun text(
+    internal fun text(
         p: LinearLayout, t: String, size: Float = 15f, bold: Boolean = false,
         color: Int = ink, top: Int = 0
     ): TextView {
@@ -192,7 +200,7 @@ class MainActivity : AppCompatActivity() {
         return v
     }
 
-    private fun button(
+    internal fun button(
         p: LinearLayout, t: String, primary: Boolean = true, top: Int = 10,
         onClick: () -> Unit
     ): MaterialButton {
@@ -209,7 +217,7 @@ class MainActivity : AppCompatActivity() {
         return b
     }
 
-    private fun card(p: LinearLayout, top: Int = 10): LinearLayout {
+    internal fun card(p: LinearLayout, top: Int = 10): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
         c.background = bg(Color.WHITE, 14, Color.parseColor("#E4DCCB"))
@@ -220,7 +228,7 @@ class MainActivity : AppCompatActivity() {
         return c
     }
 
-    private fun field(
+    internal fun field(
         p: LinearLayout, hint: String, value: String = "",
         type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
         multi: Boolean = false
@@ -238,7 +246,7 @@ class MainActivity : AppCompatActivity() {
         return et
     }
 
-    private fun dateField(p: LinearLayout, hint: String, value: String): EditText {
+    internal fun dateField(p: LinearLayout, hint: String, value: String): EditText {
         val et = field(p, "$hint (appui long : effacer)", value, InputType.TYPE_NULL)
         et.isFocusable = false
         et.isClickable = true
@@ -256,7 +264,7 @@ class MainActivity : AppCompatActivity() {
         return et
     }
 
-    private fun spinner(p: LinearLayout, label: String, options: List<String>, sel: Int): Spinner {
+    internal fun spinner(p: LinearLayout, label: String, options: List<String>, sel: Int): Spinner {
         text(p, label, 12f, color = grey, top = 10)
         val sp = Spinner(this)
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, options)
@@ -265,47 +273,39 @@ class MainActivity : AppCompatActivity() {
         return sp
     }
 
-    private fun confirm(msg: String, ok: String = "Confirmer", then: () -> Unit) {
+    internal fun confirm(msg: String, ok: String = "Confirmer", then: () -> Unit) {
         AlertDialog.Builder(this).setMessage(msg)
             .setPositiveButton(ok) { _, _ -> then() }
             .setNegativeButton("Annuler", null).show()
     }
 
-    private fun nomComplet(o: JSONObject): String =
-        listOf(o.str("nom").uppercase(), o.str("postnom"), o.str("prenom"))
-            .filter { it.isNotBlank() }.joinToString(" ")
-
-    private fun previousMonth(): String {
+    internal fun previousMonth(): String {
         val c = Calendar.getInstance()
         c.add(Calendar.MONTH, -1)
         return String.format("%04d-%02d-01", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
     }
 
-    private fun shiftMonth(iso: String, delta: Int): String {
+    internal fun shiftMonth(iso: String, delta: Int): String {
         val c = Calendar.getInstance()
         c.set(iso.substring(0, 4).toInt(), iso.substring(5, 7).toInt() - 1, 1)
         c.add(Calendar.MONTH, delta)
         return String.format("%04d-%02d-01", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
     }
 
-    private fun versionCode(): Int = try {
+    internal fun versionCode(): Int = try {
         val pi = packageManager.getPackageInfo(packageName, 0)
         if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toInt() else @Suppress("DEPRECATION") pi.versionCode
     } catch (e: Exception) {
         0
     }
 
-    private fun versionName(): String = try {
+    internal fun versionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName ?: ""
     } catch (e: Exception) {
         ""
     }
 
-    private fun activeProclamateurs(): List<JSONObject> =
-        db.all("proclamateurs").filter { it.str("statut") == "proclamateur" || it.str("statut") == "non_baptise" }
-            .sortedBy { nomComplet(it) }
-
-    private fun groupName(id: String): String {
+    internal fun groupName(id: String): String {
         if (id.isBlank()) return ""
         val g = db.all("groupes").firstOrNull { it.str("id") == id } ?: return ""
         val n = g.str("numero")
@@ -315,7 +315,7 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ connexion
 
-    private fun authScreen(msg: String? = null) {
+    internal fun authScreen(msg: String? = null) {
         screen("Okapi Manager", null) { c ->
             text(c, "Gestion des proclamateurs", 18f, true, green, 6)
             text(c, "Connectez-vous pour retrouver les données de votre assemblée.", 14f, color = grey, top = 4)
@@ -351,7 +351,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun afterLogin() {
+    internal fun afterLogin() {
         screen("Okapi Manager", null) { c -> text(c, "Chargement…", 16f, color = grey, top = 20) }
         Thread {
             try {
@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun setupScreen(msg: String? = null) {
+    internal fun setupScreen(msg: String? = null) {
         screen("Bienvenue", null) { c ->
             text(c, s.email, 13f, color = grey)
             val err = text(c, msg ?: "", 14f, color = Color.parseColor("#B3261E"), top = 4)
@@ -415,7 +415,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun logout() {
+    internal fun logout() {
         val dirty = db.dirtyCount()
         val msg = if (dirty > 0)
             "$dirty modification(s) ne sont pas encore envoyées et seront perdues. Se déconnecter quand même ?"
@@ -431,7 +431,7 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ synchronisation
 
-    private fun syncNow(manual: Boolean) {
+    internal fun syncNow(manual: Boolean) {
         if (syncing || !s.loggedIn() || s.assembleeId.isEmpty()) return
         syncing = true
         syncView.text = "…"
@@ -464,14 +464,14 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun syncSoon() {
+    internal fun syncSoon() {
         Thread {
             sync.run()
             bg { again?.invoke() }
         }.start()
     }
 
-    private fun syncLine(): String {
+    internal fun syncLine(): String {
         val d = db.dirtyCount()
         val t = if (s.lastSync == 0L) "jamais" else
             android.text.format.DateUtils.getRelativeTimeSpanString(
@@ -485,7 +485,7 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ accueil
 
-    private fun home() {
+    internal fun home() {
         screen(s.assembleeNom.ifBlank { "Okapi Manager" }, null, refresh = { if (backAction == null && s.assembleeId.isNotEmpty()) home() }) { c ->
             val up = pendingUpdate
             if (up != null && up.first > versionCode()) {
@@ -498,23 +498,40 @@ class MainActivity : AppCompatActivity() {
             text(k, "Votre rôle : " + (Labels.roles[s.role] ?: s.role), 15f, true)
             text(k, syncLine(), 12f, color = grey, top = 4)
 
-            val n = activeProclamateurs().size
             val total = db.all("proclamateurs").size
-            button(c, "Proclamateurs  ($total)", true, 14) { listScreen() }
-            button(c, "Rapports de ${Labels.moisLong(moisCourant).lowercase()}", true, 8) { rapportsScreen() }
-            button(c, "Résumé du mois", true, 8) { resumeScreen() }
+            button(c, "Tableau de bord", true, 14) { dashboardScreen() }
+            button(c, "Proclamateurs  ($total)", true, 8) { listScreen() }
+            button(c, "Saisir les rapports du mois", true, 8) { rapportsScreen() }
+            button(c, "Assistance aux réunions (S-88)", true, 8) { reunionsScreen() }
+            button(c, "Rapport mensuel de l'assemblée (S-1)", true, 8) { s1Screen() }
+            button(c, "Analyse annuelle (S-10)", true, 8) { s10Screen() }
+            button(c, "Visite du responsable de circonscription", true, 8) { visitesScreen() }
             button(c, "Réglages", false, 8) { reglagesScreen() }
-            text(c, "$n proclamateur(s) actif(s)", 12f, color = grey, top = 12)
         }
     }
 
     // ------------------------------------------------------------------ liste des proclamateurs
 
-    private var fQuery = ""
-    private var fGroupe = ""
-    private var fStatut = "actifs"
+    internal var fQuery = ""
+    internal var fGroupe = ""
+    internal var fStatut = "membres"
 
-    private fun listScreen() {
+    internal val filtres = linkedMapOf(
+        "membres" to "Membres de l'assemblée",
+        "baptises" to "Baptisés",
+        "non_baptises" to "Non baptisés",
+        "anciens" to "Anciens",
+        "assistants" to "Assistants",
+        "perm" to "Pionniers permanents",
+        "special" to "Pionniers spéciaux",
+        "miss" to "Missionnaires",
+        "inactifs" to "Inactifs (6 mois sans activité)",
+        "deplaces" to "Déplacés",
+        "decedes" to "Décédés",
+        "tous" to "Tous"
+    )
+
+    internal fun listScreen() {
         screen("Proclamateurs", { home() }, refresh = { if (titleView.text == "Proclamateurs") listScreen() }) { c ->
             if (s.canWrite()) button(c, "+ Ajouter un proclamateur", true, 0) { ficheScreen(null) }
             val search = field(c, "Rechercher un nom", fQuery, InputType.TYPE_CLASS_TEXT)
@@ -522,37 +539,46 @@ class MainActivity : AppCompatActivity() {
             val gIds = listOf("") + groupes.map { it.str("id") }
             val gNames = listOf("Tous les groupes") + groupes.map { groupName(it.str("id")) }
             val sg = spinner(c, "Groupe", gNames, gIds.indexOf(fGroupe).coerceAtLeast(0))
-            val stKeys = listOf("actifs", "tous") + Labels.statuts.keys
-            val stNames = listOf("Actifs (baptisés et non baptisés)", "Tous") + Labels.statuts.values
-            val ss = spinner(c, "Statut", stNames, stKeys.indexOf(fStatut).coerceAtLeast(0))
+            val stKeys = filtres.keys.toList()
+            val ss = spinner(c, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0))
             val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(listBox, LinearLayout.LayoutParams(-1, -2))
 
             fun render() {
                 listBox.removeAllViews()
+                val book = Book(db)
                 var rows = db.all("proclamateurs")
+                val ref = currentMonthIso()
                 rows = when (fStatut) {
-                    "actifs" -> rows.filter { it.str("statut") == "proclamateur" || it.str("statut") == "non_baptise" }
-                    "tous" -> rows
-                    else -> rows.filter { it.str("statut") == fStatut }
+                    "membres" -> rows.filter { it.str("statut") == "membre" }
+                    "baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isNotBlank() }
+                    "non_baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isBlank() }
+                    "anciens" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "ancien" }
+                    "assistants" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "assistant_ministeriel" }
+                    "perm" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "pionnier_permanent" }
+                    "special" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "pionnier_special" }
+                    "miss" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "missionnaire" }
+                    "inactifs" -> rows.filter { it.str("statut") == "membre" && !book.actifSixMois(it.str("id"), ref) }
+                    "deplaces" -> rows.filter { it.str("statut") == "deplace" }
+                    "decedes" -> rows.filter { it.str("statut") == "decede" }
+                    else -> rows
                 }
                 if (fGroupe.isNotEmpty()) rows = rows.filter { it.str("groupe_id") == fGroupe }
                 val q = fQuery.trim().lowercase()
                 if (q.isNotEmpty()) rows = rows.filter { nomComplet(it).lowercase().contains(q) }
                 rows = rows.sortedBy { nomComplet(it) }
                 text(listBox, "${rows.size} résultat(s)", 12f, color = grey, top = 10)
-                if (rows.isEmpty()) {
-                    text(listBox, "Aucun proclamateur.", 15f, color = grey, top = 8)
-                }
+                if (rows.isEmpty()) text(listBox, "Aucun proclamateur.", 15f, color = grey, top = 8)
                 for (o in rows) {
                     val k = card(listBox, 8)
                     text(k, nomComplet(o), 16f, true)
                     val parts = ArrayList<String>()
                     groupName(o.str("groupe_id")).takeIf { it.isNotBlank() }?.let { parts.add(it) }
-                    if (o.str("statut") != "proclamateur") parts.add(Labels.statuts[o.str("statut")] ?: "")
-                    Labels.privileges[o.str("privilege")]?.takeIf { o.str("privilege").isNotBlank() }?.let { parts.add(it) }
+                    if (o.str("statut") != "membre") parts.add(Labels.statuts[o.str("statut")] ?: "")
+                    else parts.add(if (o.str("date_bapteme").isBlank()) "Non baptisé" else "Baptisé")
+                    if (o.str("privilege").isNotBlank()) parts.add(Labels.privileges[o.str("privilege")] ?: "")
                     if (o.str("service") != "aucun" && o.str("service").isNotBlank()) parts.add(Labels.services[o.str("service")] ?: "")
-                    if (parts.isNotEmpty()) text(k, parts.joinToString(" · "), 13f, color = grey, top = 2)
+                    text(k, parts.joinToString(" · "), 13f, color = grey, top = 2)
                     k.setOnClickListener { ficheScreen(o.str("id")) }
                 }
             }
@@ -573,13 +599,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ fiche d'un proclamateur
+    // ------------------------------------------------------------------ fiche d'un proclamateur (S-21)
 
-    private fun ficheScreen(id: String?) {
+    internal var anneeFiche: Int = serviceYearStart(currentMonthIso())
+
+    internal fun ficheScreen(id: String?) {
         val existing = if (id != null) db.get("proclamateurs", id) else null
         val o = existing ?: JSONObject().apply {
             put("id", newId()); put("assemblee_id", s.assembleeId)
-            put("statut", "proclamateur"); put("service", "aucun")
+            put("statut", "membre"); put("service", "aucun"); put("esperance", "autre_brebis")
+            put("sourd", false); put("aveugle", false); put("prive_liberte", false); put("isole", false)
             put("deleted_at", JSONObject.NULL)
         }
         val ro = !s.canWrite()
@@ -590,26 +619,38 @@ class MainActivity : AppCompatActivity() {
             val sexeKeys = Labels.sexes.keys.toList()
             val sexe = spinner(c, "Sexe", Labels.sexes.values.toList(), sexeKeys.indexOf(o.str("sexe")).coerceAtLeast(0))
             val naiss = dateField(c, "Date de naissance", o.str("date_naissance"))
-            val tel = field(c, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
-            val mail = field(c, "E-mail", o.str("email"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-            val adr = field(c, "Adresse", o.str("adresse"))
-            val urg = field(c, "Personne à contacter en cas d'urgence", o.str("contact_urgence"))
+            val bapt = dateField(c, "Date de baptême", o.str("date_bapteme"))
+            val esKeys = Labels.esperances.keys.toList()
+            val esp = spinner(c, "Autre brebis ou oint", Labels.esperances.values.toList(), esKeys.indexOf(o.str("esperance")).coerceAtLeast(0))
+            val prKeys = Labels.privileges.keys.toList()
+            val priv = spinner(c, "Ancien ou assistant", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
+            val seKeys = Labels.services.keys.toList()
+            val serv = spinner(c, "Pionnier ou missionnaire", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
             val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
             val gIds = listOf("") + groupes.map { it.str("id") }
             val groupe = spinner(c, "Groupe de prédication", listOf("Aucun") + groupes.map { groupName(it.str("id")) },
                 gIds.indexOf(o.str("groupe_id")).coerceAtLeast(0))
             val stKeys = Labels.statuts.keys.toList()
-            val statut = spinner(c, "Statut", Labels.statuts.values.toList(), stKeys.indexOf(o.str("statut")).coerceAtLeast(0))
-            val prKeys = Labels.privileges.keys.toList()
-            val priv = spinner(c, "Privilège", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
-            val seKeys = Labels.services.keys.toList()
-            val serv = spinner(c, "Service de pionnier", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
-            val bapt = dateField(c, "Date de baptême", o.str("date_bapteme"))
+            val statut = spinner(c, "Situation", Labels.statuts.values.toList(), stKeys.indexOf(o.str("statut")).coerceAtLeast(0))
+            val tel = field(c, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
+            val mail = field(c, "E-mail", o.str("email"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val adr = field(c, "Adresse", o.str("adresse"))
+            val urg = field(c, "Personne à contacter en cas d'urgence", o.str("contact_urgence"))
+            fun sw(label: String, v: Boolean): Switch {
+                val x = Switch(this); x.text = label; x.isChecked = v; x.isEnabled = !ro
+                c.addView(x, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                return x
+            }
+            text(c, "Situations particulières (pour le rapport S-10)", 13f, true, green, 16)
+            val sourd = sw("Sourd (a besoin de la langue des signes)", o.optBoolean("sourd"))
+            val aveugle = sw("Aveugle", o.optBoolean("aveugle"))
+            val prive = sw("Privé de liberté (prison, hôpital psychiatrique, centre de désintoxication)", o.optBoolean("prive_liberte"))
+            val isole = sw("Vit dans un endroit isolé", o.optBoolean("isole"))
             val notes = field(c, "Notes", o.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
 
             if (ro) {
-                for (v in listOf(nom, postnom, prenom, naiss, tel, mail, adr, urg, bapt, notes)) v.isEnabled = false
-                for (v in listOf(sexe, groupe, statut, priv, serv)) v.isEnabled = false
+                for (v in listOf(nom, postnom, prenom, naiss, bapt, tel, mail, adr, urg, notes)) v.isEnabled = false
+                for (v in listOf(sexe, esp, priv, serv, groupe, statut)) v.isEnabled = false
             } else {
                 button(c, "Enregistrer", true, 16) {
                     val n = nom.text.toString().trim()
@@ -617,14 +658,17 @@ class MainActivity : AppCompatActivity() {
                     fun put(k: String, v: String) { o.put(k, if (v.isBlank()) JSONObject.NULL else v.trim()) }
                     put("nom", n); put("postnom", postnom.text.toString()); put("prenom", prenom.text.toString())
                     put("sexe", sexeKeys[sexe.selectedItemPosition])
-                    put("date_naissance", naiss.text.toString()); put("telephone", tel.text.toString())
-                    put("email", mail.text.toString()); put("adresse", adr.text.toString())
-                    put("contact_urgence", urg.text.toString())
-                    put("groupe_id", gIds[groupe.selectedItemPosition])
-                    o.put("statut", stKeys[statut.selectedItemPosition])
+                    put("date_naissance", naiss.text.toString()); put("date_bapteme", bapt.text.toString())
+                    o.put("esperance", esKeys[esp.selectedItemPosition])
                     put("privilege", prKeys[priv.selectedItemPosition])
                     o.put("service", seKeys[serv.selectedItemPosition])
-                    put("date_bapteme", bapt.text.toString()); put("notes", notes.text.toString())
+                    put("groupe_id", gIds[groupe.selectedItemPosition])
+                    o.put("statut", stKeys[statut.selectedItemPosition])
+                    put("telephone", tel.text.toString()); put("email", mail.text.toString())
+                    put("adresse", adr.text.toString()); put("contact_urgence", urg.text.toString())
+                    o.put("sourd", sourd.isChecked); o.put("aveugle", aveugle.isChecked)
+                    o.put("prive_liberte", prive.isChecked); o.put("isole", isole.isChecked)
+                    put("notes", notes.text.toString())
                     db.save("proclamateurs", o, true)
                     syncSoon()
                     listScreen()
@@ -638,32 +682,133 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-
-            if (existing != null) {
-                text(c, "Rapports récents", 16f, true, green, 22)
-                val reps = db.all("rapports").filter { it.str("proclamateur_id") == o.str("id") }
-                    .sortedByDescending { it.str("mois") }.take(12)
-                if (reps.isEmpty()) text(c, "Aucun rapport enregistré.", 14f, color = grey, top = 6)
-                for (r in reps) {
-                    val k = card(c, 6)
-                    val d = if (r.optBoolean("a_participe", true))
-                        "${fmt(r.optDouble("heures", 0.0))} h · ${r.optInt("publications")} publ. · ${r.optInt("etudes")} étude(s)"
-                    else "N'a pas participé"
-                    text(k, Labels.moisLong(r.str("mois")), 14f, true)
-                    text(k, d, 13f, color = grey, top = 2)
-                    k.setOnClickListener { rapportEdit(o.str("id"), r.str("mois"), { ficheScreen(id) }) }
-                }
-            }
+            if (existing != null) s21Section(c, o)
         }
     }
 
-    private fun fmt(d: Double): String = if (d == Math.floor(d)) d.toInt().toString() else String.format("%.1f", d)
+    /** Reproduit la fiche S-21 : un mois par ligne, de septembre à août, avec les totaux. */
+    internal fun s21Section(c: LinearLayout, p: JSONObject) {
+        val pid = p.str("id")
+        text(c, "Fiche d'activité S-21", 17f, true, green, 24)
+        val yr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val prev = TextView(this).apply { text = "◀"; textSize = 20f; setPadding(dp(12), dp(6), dp(12), dp(6)); setTextColor(green) }
+        val next = TextView(this).apply { text = "▶"; textSize = 20f; setPadding(dp(12), dp(6), dp(12), dp(6)); setTextColor(green) }
+        val lab = TextView(this).apply {
+            text = "Année de service ${anneeLabel(anneeFiche)}"; textSize = 15f; gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD); setTextColor(ink)
+        }
+        prev.setOnClickListener { anneeFiche--; ficheScreen(pid) }
+        next.setOnClickListener { anneeFiche++; ficheScreen(pid) }
+        yr.addView(prev); yr.addView(lab, LinearLayout.LayoutParams(0, -2, 1f)); yr.addView(next)
+        c.addView(yr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
-    // ------------------------------------------------------------------ rapports du mois
+        fun row(parent: LinearLayout, cells: List<String>, bold: Boolean, bgc: Int? = null): LinearLayout {
+            val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL; r.gravity = Gravity.CENTER_VERTICAL
+            if (bgc != null) r.setBackgroundColor(bgc)
+            r.setPadding(dp(6), dp(8), dp(6), dp(8))
+            val w = listOf(1.5f, 1.1f, 1f, 0.9f, 1f)
+            for ((i, t) in cells.withIndex()) {
+                val tv = TextView(this); tv.text = t; tv.textSize = if (i == 0) 13.5f else 13f
+                tv.setTextColor(ink); if (bold) tv.setTypeface(null, Typeface.BOLD)
+                if (i > 0) tv.gravity = Gravity.CENTER
+                r.addView(tv, LinearLayout.LayoutParams(0, -2, w[i]))
+            }
+            parent.addView(r, LinearLayout.LayoutParams(-1, -2))
+            return r
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bg(Color.WHITE, 10, Color.parseColor("#E4DCCB"))
+        }
+        c.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        row(box, listOf("Mois", "Participé", "Cours", "Aux.", "Heures"), true, Color.parseColor("#EFE8D6"))
+        val book = Book(db)
+        var cours = 0; var heures = 0.0; var part = 0
+        val ref = currentMonthIso()
+        for (m in serviceMonths(anneeFiche)) {
+            val r = book.rapport(pid, m)
+            val participe = r != null && book.participe(pid, m)
+            if (participe) part++
+            cours += r?.optInt("cours_bibliques") ?: 0
+            heures += r?.optDouble("heures", 0.0) ?: 0.0
+            val cells = listOf(
+                shortMonth(m),
+                if (r == null) (if (m > ref) "" else "—") else if (participe) "✓" else "✗",
+                if (r != null && r.optInt("cours_bibliques") > 0) r.optInt("cours_bibliques").toString() else "",
+                if (r != null && r.optBoolean("pionnier_auxiliaire")) "✓" else "",
+                if (r != null && r.optDouble("heures", 0.0) > 0) fmtNum(r.optDouble("heures")) else ""
+            )
+            val line = row(box, cells, false)
+            line.setOnClickListener { rapportEdit(pid, m) { ficheScreen(pid) } }
+            val obs = r?.str("remarques") ?: ""
+            if (obs.isNotBlank()) text(box, "   ↳ $obs", 12f, color = grey, top = 0).setPadding(dp(8), 0, dp(8), dp(4))
+        }
+        row(box, listOf("Total", "$part mois", cours.toString(), "", fmtNum(heures)), true, Color.parseColor("#EFE8D6"))
+        text(c, "Touchez un mois pour saisir ou modifier son rapport.", 12f, color = grey, top = 6)
+        button(c, "Exporter cette fiche en PDF", false, 8) { exportS21(p, anneeFiche) }
+    }
 
-    private var seulementManquants = false
+    internal fun exportS21(p: JSONObject, start: Int) {
+        val pid = p.str("id")
+        val book = Book(db)
+        val b = PdfBuilder()
+        b.title("ACTIVITÉ DU PROCLAMATEUR (DOSSIER DE L'ASSEMBLÉE)")
+        b.line("Nom", nomComplet(p))
+        b.line("Date de naissance", p.str("date_naissance").ifBlank { "—" })
+        b.line("Sexe", Labels.sexes[p.str("sexe")] ?: "—")
+        b.line("Date de baptême", p.str("date_bapteme").ifBlank { "—" })
+        b.line("Autre brebis / Oint", Labels.esperances[p.str("esperance")] ?: "—")
+        val roles = listOfNotNull(
+            Labels.privileges[p.str("privilege")]?.takeIf { p.str("privilege").isNotBlank() },
+            Labels.services[p.str("service")]?.takeIf { p.str("service") != "aucun" }
+        )
+        b.line("Ancien / Assistant / Pionnier / Missionnaire", roles.joinToString(", ").ifBlank { "—" })
+        b.line("Année de service", anneeLabel(start))
+        b.space(10f)
+        var cours = 0; var heures = 0.0; var part = 0
+        val rows = ArrayList<List<String>>()
+        for (m in serviceMonths(start)) {
+            val r = book.rapport(pid, m)
+            val participe = r != null && book.participe(pid, m)
+            if (participe) part++
+            cours += r?.optInt("cours_bibliques") ?: 0
+            heures += r?.optDouble("heures", 0.0) ?: 0.0
+            rows.add(listOf(
+                Labels.moisLong(m).substringBefore(' '),
+                if (participe) "Oui" else "",
+                if (r != null && r.optInt("cours_bibliques") > 0) r.optInt("cours_bibliques").toString() else "",
+                if (r != null && r.optBoolean("pionnier_auxiliaire")) "Oui" else "",
+                if (r != null && r.optDouble("heures", 0.0) > 0) fmtNum(r.optDouble("heures")) else "",
+                r?.str("remarques") ?: ""
+            ))
+        }
+        rows.add(listOf("Total", "$part mois", cours.toString(), "", fmtNum(heures), ""))
+        b.table(listOf("Mois", "A participé", "Cours bibliques", "Pion. aux.", "Heures", "Observations"), rows,
+            listOf(1.3f, 1.1f, 1.2f, 1f, 0.9f, 2.4f))
+        sharePdf(b, "S-21 ${nomComplet(p)} ${anneeLabel(start)}")
+    }
 
-    private fun monthBar(c: LinearLayout, onChange: () -> Unit) {
+    internal fun sharePdf(b: PdfBuilder, name: String) {
+        try {
+            val safe = name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").replace('–', '-').trim()
+            val dir = File(getExternalFilesDir(null), "pdf")
+            val f = File(dir, "$safe.pdf")
+            b.save(f)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            val i = Intent(Intent.ACTION_SEND).setType("application/pdf")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(i, "Partager le PDF"))
+        } catch (e: Exception) {
+            toast("Impossible de créer le PDF : ${e.message}")
+        }
+    }
+
+    // ------------------------------------------------------------------ rapports du mois (saisie S-4)
+
+    internal var seulementManquants = false
+
+    internal fun monthBar(c: LinearLayout, onChange: () -> Unit) {
         val r = LinearLayout(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
@@ -681,23 +826,21 @@ class MainActivity : AppCompatActivity() {
         c.addView(r, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun rapportsDuMois(mois: String): Map<String, JSONObject> =
-        db.all("rapports").filter { it.str("mois") == mois }.associateBy { it.str("proclamateur_id") }
-
-    private fun rapportsScreen() {
+    internal fun rapportsScreen() {
         screen("Rapports du mois", { home() }, refresh = { if (titleView.text == "Rapports du mois") rapportsScreen() }) { c ->
             monthBar(c) { rapportsScreen() }
-            val actifs = activeProclamateurs()
-            val reps = rapportsDuMois(moisCourant)
-            val remis = actifs.count { reps.containsKey(it.str("id")) }
-            text(c, "$remis rapport(s) remis sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
+            val book = Book(db)
+            val actifs = book.membres
+            val remis = actifs.count { book.aRapport(it.str("id"), moisCourant) }
+            text(c, "$remis rapport(s) enregistré(s) sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
             val sw = Switch(this)
             sw.text = "Voir seulement les rapports manquants"
             sw.isChecked = seulementManquants
             c.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             sw.setOnCheckedChangeListener { _, v -> seulementManquants = v; rapportsScreen() }
             for (p in actifs) {
-                val r = reps[p.str("id")]
+                val pid = p.str("id")
+                val r = book.rapport(pid, moisCourant)
                 if (seulementManquants && r != null) continue
                 val k = card(c, 8)
                 val row = LinearLayout(this)
@@ -713,59 +856,69 @@ class MainActivity : AppCompatActivity() {
                 text(col, nomComplet(p), 15f, true)
                 val sub = when {
                     r == null -> "Pas de rapport"
-                    !r.optBoolean("a_participe", true) -> "N'a pas participé"
-                    else -> "${fmt(r.optDouble("heures", 0.0))} h · ${r.optInt("publications")} publ. · ${r.optInt("etudes")} étude(s)"
+                    !book.participe(pid, moisCourant) -> "N'a pas participé"
+                    else -> {
+                        val parts = ArrayList<String>()
+                        parts.add("A participé")
+                        if (r.optInt("cours_bibliques") > 0) parts.add("${r.optInt("cours_bibliques")} cours")
+                        if (r.optDouble("heures", 0.0) > 0) parts.add("${fmtNum(r.optDouble("heures"))} h")
+                        if (r.optBoolean("pionnier_auxiliaire")) parts.add("pionnier auxiliaire")
+                        parts.joinToString(" · ")
+                    }
                 }
                 text(col, sub, 13f, color = grey, top = 2)
                 row.addView(mark)
                 row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
                 k.addView(row)
-                k.setOnClickListener { rapportEdit(p.str("id"), moisCourant, { rapportsScreen() }) }
+                k.setOnClickListener { rapportEdit(pid, moisCourant) { rapportsScreen() } }
             }
         }
     }
 
-    private fun rapportEdit(procId: String, mois: String, back: () -> Unit) {
+    /** Saisie d'un rapport mensuel (formulaire S-4 / ligne du mois de la fiche S-21). */
+    internal fun rapportEdit(procId: String, mois: String, back: () -> Unit) {
         val p = db.get("proclamateurs", procId) ?: return
         val rid = rapportId(procId, mois)
         val existing = db.get("rapports", rid)?.takeIf { it.isNull("deleted_at") }
         val o = existing ?: JSONObject().apply {
             put("id", rid); put("assemblee_id", s.assembleeId); put("proclamateur_id", procId)
             put("mois", mois); put("a_participe", true)
-            put("heures", 0); put("publications", 0); put("videos", 0); put("revisites", 0); put("etudes", 0)
-            put("service", p.str("service").ifBlank { "aucun" })
+            put("heures", 0); put("cours_bibliques", 0); put("pionnier_auxiliaire", false)
             put("remarques", JSONObject.NULL); put("deleted_at", JSONObject.NULL)
         }
         val ro = !s.canWrite()
+        val permanent = p.str("service") != "aucun" && p.str("service").isNotBlank()
         screen(Labels.moisLong(mois), back) { c ->
             text(c, nomComplet(p), 18f, true, green)
+            if (permanent) text(c, Labels.services[p.str("service")] ?: "", 13f, color = grey, top = 2)
             val sw = Switch(this)
-            sw.text = "A participé au ministère ce mois-ci"
+            sw.text = "A participé à la prédication ce mois-ci"
             sw.isChecked = o.optBoolean("a_participe", true)
             sw.isEnabled = !ro
             c.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            val num = InputType.TYPE_CLASS_NUMBER
-            val dec = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            val h = field(c, "Heures", if (o.optDouble("heures", 0.0) == 0.0) "" else fmt(o.optDouble("heures")), dec)
-            val pub = field(c, "Publications", if (o.optInt("publications") == 0) "" else o.optInt("publications").toString(), num)
-            val vid = field(c, "Vidéos montrées", if (o.optInt("videos") == 0) "" else o.optInt("videos").toString(), num)
-            val rev = field(c, "Nouvelles visites", if (o.optInt("revisites") == 0) "" else o.optInt("revisites").toString(), num)
-            val etu = field(c, "Études bibliques", if (o.optInt("etudes") == 0) "" else o.optInt("etudes").toString(), num)
-            val seKeys = Labels.services.keys.toList()
-            val serv = spinner(c, "Service ce mois-ci", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
-            val rem = field(c, "Remarques", o.str("remarques"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
+            val cours = field(c, "Cours bibliques", if (o.optInt("cours_bibliques") == 0) "" else o.optInt("cours_bibliques").toString(), InputType.TYPE_CLASS_NUMBER)
+            val aux = Switch(this)
+            aux.text = "Pionnier auxiliaire ce mois-ci"
+            aux.isChecked = o.optBoolean("pionnier_auxiliaire")
+            aux.isEnabled = !ro
+            if (!permanent) c.addView(aux, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            val hBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            c.addView(hBox, LinearLayout.LayoutParams(-1, -2))
+            val h = field(hBox, "Heures (pionnier ou missionnaire)", if (o.optDouble("heures", 0.0) == 0.0) "" else fmtNum(o.optDouble("heures")),
+                InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            fun updateH() { hBox.visibility = if (permanent || aux.isChecked) View.VISIBLE else View.GONE }
+            updateH()
+            aux.setOnCheckedChangeListener { _, _ -> updateH() }
+            val rem = field(c, "Observations", o.str("remarques"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
             if (ro) {
-                for (v in listOf(h, pub, vid, rev, etu, rem)) v.isEnabled = false
-                serv.isEnabled = false
+                cours.isEnabled = false; h.isEnabled = false; rem.isEnabled = false
             } else {
                 button(c, "Enregistrer le rapport", true, 16) {
                     o.put("a_participe", sw.isChecked)
-                    o.put("heures", h.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0)
-                    o.put("publications", pub.text.toString().toIntOrNull() ?: 0)
-                    o.put("videos", vid.text.toString().toIntOrNull() ?: 0)
-                    o.put("revisites", rev.text.toString().toIntOrNull() ?: 0)
-                    o.put("etudes", etu.text.toString().toIntOrNull() ?: 0)
-                    o.put("service", seKeys[serv.selectedItemPosition])
+                    o.put("cours_bibliques", cours.text.toString().toIntOrNull() ?: 0)
+                    val isAux = !permanent && aux.isChecked
+                    o.put("pionnier_auxiliaire", isAux)
+                    o.put("heures", if (permanent || isAux) (h.text.toString().replace(',', '.').toDoubleOrNull() ?: 0.0) else 0.0)
                     val r = rem.text.toString().trim()
                     o.put("remarques", if (r.isEmpty()) JSONObject.NULL else r)
                     o.put("deleted_at", JSONObject.NULL)
@@ -785,53 +938,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ------------------------------------------------------------------ résumé du mois
-
-    private fun resumeScreen() {
-        screen("Résumé du mois", { home() }, refresh = { if (titleView.text == "Résumé du mois") resumeScreen() }) { c ->
-            monthBar(c) { resumeScreen() }
-            val actifs = activeProclamateurs()
-            val reps = rapportsDuMois(moisCourant)
-            val ids = actifs.map { it.str("id") }.toSet()
-            val rs = reps.values.filter { ids.contains(it.str("proclamateur_id")) }
-            val actives = rs.filter { it.optBoolean("a_participe", true) }
-
-            fun sum(list: List<JSONObject>, k: String) = list.sumOf { it.optInt(k) }
-            fun sumH(list: List<JSONObject>) = list.sumOf { it.optDouble("heures", 0.0) }
-
-            val k = card(c, 8)
-            text(k, "Proclamateurs actifs : ${actifs.size}", 16f, true)
-            text(k, "Rapports remis : ${rs.size}", 15f, top = 4)
-            text(k, "Ont participé : ${actives.size}", 15f, top = 2)
-            text(k, "Rapports manquants : ${actifs.size - rs.size}", 15f, top = 2)
-
-            val t = card(c, 10)
-            text(t, "Totaux du mois", 16f, true)
-            text(t, "Heures : ${fmt(sumH(actives))}", 15f, top = 4)
-            text(t, "Publications : ${sum(actives, "publications")}", 15f, top = 2)
-            text(t, "Vidéos montrées : ${sum(actives, "videos")}", 15f, top = 2)
-            text(t, "Nouvelles visites : ${sum(actives, "revisites")}", 15f, top = 2)
-            text(t, "Études bibliques : ${sum(actives, "etudes")}", 15f, top = 2)
-
-            val sv = card(c, 10)
-            text(sv, "Par service", 16f, true)
-            for ((key, lab) in Labels.services) {
-                val g = actives.filter { it.str("service") == key }
-                text(sv, "$lab : ${g.size} · ${fmt(sumH(g))} h · ${sum(g, "publications")} publ. · ${sum(g, "etudes")} étude(s)", 14f, top = 4)
-            }
-
-            val missing = actifs.filter { !reps.containsKey(it.str("id")) }
-            if (missing.isNotEmpty()) {
-                val m = card(c, 10)
-                text(m, "Sans rapport (${missing.size})", 16f, true)
-                for (p in missing) text(m, "• " + nomComplet(p), 14f, top = 3)
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ réglages
 
-    private fun reglagesScreen() {
+    internal fun reglagesScreen() {
         screen("Réglages", { home() }, refresh = { if (titleView.text == "Réglages") reglagesScreen() }) { c ->
             val k = card(c, 0)
             text(k, s.email, 14f, true)
@@ -898,7 +1007,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun groupDialog(g: JSONObject?) {
+    internal fun groupDialog(g: JSONObject?) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val num = field(box, "Numéro du groupe", g?.str("numero") ?: "", InputType.TYPE_CLASS_NUMBER)
         val nom = field(box, "Nom (facultatif)", g?.str("nom")?.takeIf { it != "Groupe ${g.str("numero")}" } ?: "")
@@ -921,7 +1030,7 @@ class MainActivity : AppCompatActivity() {
         b.show()
     }
 
-    private fun inviteDialog() {
+    internal fun inviteDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val rKeys = Labels.roles.keys.toList()
         val sp = spinner(box, "Rôle de la personne invitée", Labels.roles.values.toList(), 1)
@@ -940,7 +1049,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Annuler", null).show()
     }
 
-    private fun showCode(code: String) {
+    internal fun showCode(code: String) {
         val msg = "Code : $code\n\nValable 7 jours, utilisable une seule fois. La personne installe Okapi Manager, crée un compte, puis choisit « Rejoindre une assemblée » et saisit ce code."
         AlertDialog.Builder(this).setTitle("Code d'invitation").setMessage(msg)
             .setPositiveButton("Partager") { _, _ ->
@@ -958,11 +1067,11 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ nouveautés
 
-    private fun showNotesIfNeeded() {
+    internal fun showNotesIfNeeded() {
         if (NOTES.any { it.first > s.seenNotes }) showNotes(false)
     }
 
-    private fun showNotes(all: Boolean) {
+    internal fun showNotes(all: Boolean) {
         val list = if (all) NOTES else NOTES.filter { it.first > s.seenNotes }
         if (list.isEmpty()) { toast("Aucune nouveauté."); return }
         val sb = StringBuilder()
@@ -981,7 +1090,7 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ mises à jour
 
-    private fun checkUpdate(manual: Boolean = false) {
+    internal fun checkUpdate(manual: Boolean = false) {
         Thread {
             val r = try { api.latestRelease() } catch (e: Exception) { null }
             bg {
@@ -997,7 +1106,7 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun downloadUpdate(url: String) {
+    internal fun downloadUpdate(url: String) {
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
             toast("Autorisez l'installation depuis cette application, puis relancez la mise à jour.")
             startActivity(
