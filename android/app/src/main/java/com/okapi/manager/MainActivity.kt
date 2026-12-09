@@ -59,6 +59,10 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Assistance aux réunions (S-88), rapport mensuel S-1 et analyse annuelle S-10, calculés automatiquement, avec export PDF.",
         "Pionniers spéciaux et missionnaires suivis à part, hors des trois lignes du S-1.",
         "Préparation de la visite du responsable de circonscription (S-61) : cases à cocher et questions de la page 2."
+    ),
+    3 to listOf(
+        "Le tableau de bord s'ouvre dès le lancement, avec la liste des rapports reçus et manquants du mois.",
+        "Importation de la liste de l'assemblée (proclamateurs, coordonnées, groupes de prédication, anciens, assistants, pionniers) depuis Réglages."
     )
 )
 
@@ -485,30 +489,7 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ accueil
 
-    internal fun home() {
-        screen(s.assembleeNom.ifBlank { "Okapi Manager" }, null, refresh = { if (backAction == null && s.assembleeId.isNotEmpty()) home() }) { c ->
-            val up = pendingUpdate
-            if (up != null && up.first > versionCode()) {
-                val k = card(c, 0)
-                k.background = bg(Color.parseColor("#FFF4D6"), 14, Color.parseColor("#E8C766"))
-                text(k, "Mise à jour disponible (version 1.${up.first})", 15f, true)
-                button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
-            }
-            val k = card(c, if (up != null) 10 else 0)
-            text(k, "Votre rôle : " + (Labels.roles[s.role] ?: s.role), 15f, true)
-            text(k, syncLine(), 12f, color = grey, top = 4)
-
-            val total = db.all("proclamateurs").size
-            button(c, "Tableau de bord", true, 14) { dashboardScreen() }
-            button(c, "Proclamateurs  ($total)", true, 8) { listScreen() }
-            button(c, "Saisir les rapports du mois", true, 8) { rapportsScreen() }
-            button(c, "Assistance aux réunions (S-88)", true, 8) { reunionsScreen() }
-            button(c, "Rapport mensuel de l'assemblée (S-1)", true, 8) { s1Screen() }
-            button(c, "Analyse annuelle (S-10)", true, 8) { s10Screen() }
-            button(c, "Visite du responsable de circonscription", true, 8) { visitesScreen() }
-            button(c, "Réglages", false, 8) { reglagesScreen() }
-        }
-    }
+    internal fun home() { dashboardScreen() }
 
     // ------------------------------------------------------------------ liste des proclamateurs
 
@@ -948,6 +929,13 @@ class MainActivity : AppCompatActivity() {
             text(k, syncLine(), 12f, color = grey, top = 6)
             button(k, "Synchroniser maintenant", true, 8) { syncNow(true) }
 
+            if (s.isAdmin()) {
+                val a = card(c, 12)
+                text(a, "Assemblée", 16f, true)
+                text(a, "Ville, numéro, territoires : utilisés dans les rapports S-1 et S-10.", 12f, color = grey, top = 2)
+                button(a, "Informations de l'assemblée", false, 8) { assembleeDialog() }
+                button(a, "Importer la liste des proclamateurs", false, 6) { importerListe() }
+            }
             if (s.canWrite()) {
                 val g = card(c, 12)
                 text(g, "Groupes de prédication", 16f, true)
@@ -1004,6 +992,56 @@ class MainActivity : AppCompatActivity() {
             button(a, "Vérifier les mises à jour", false, 8) { checkUpdate(true) }
             button(a, "Voir les nouveautés", false, 6) { showNotes(true) }
             button(c, "Se déconnecter", false, 16) { logout() }
+        }
+    }
+
+    /** Importe la liste de l'assemblée fournie avec l'application (assets/import.json). Ne recrée pas ceux qui existent déjà. */
+    internal fun importerListe() {
+        val root = JSONObject(assets.open("import.json").bufferedReader().readText())
+        val arr = root.getJSONArray("proclamateurs")
+        confirm("Importer ${arr.length()} proclamateurs et ${root.getInt("groupes")} groupes de prédication ? Ceux qui existent déjà ne seront pas dupliqués.", "Importer") {
+            val gIds = HashMap<Int, String>()
+            for (g in db.all("groupes")) { val n = g.optInt("numero", -1); if (n > 0) gIds[n] = g.str("id") }
+            for (n in 1..root.getInt("groupes")) if (!gIds.containsKey(n)) {
+                val id = newId()
+                db.save("groupes", JSONObject().apply {
+                    put("id", id); put("assemblee_id", s.assembleeId); put("numero", n); put("nom", "Groupe $n"); put("deleted_at", JSONObject.NULL)
+                }, true)
+                gIds[n] = id
+            }
+            val existants = db.all("proclamateurs").map { (it.str("nom") + "|" + it.str("postnom") + "|" + it.str("prenom")).lowercase() }.toHashSet()
+            var ajoutes = 0
+            fun nv(v: String) = if (v.isBlank()) JSONObject.NULL else v
+            for (i in 0 until arr.length()) {
+                val p = arr.getJSONObject(i)
+                val key = (p.getString("n") + "|" + p.getString("po") + "|" + p.getString("pr")).lowercase()
+                if (key in existants) continue
+                db.save("proclamateurs", JSONObject().apply {
+                    put("id", newId()); put("assemblee_id", s.assembleeId)
+                    put("nom", p.getString("n")); put("postnom", nv(p.getString("po"))); put("prenom", nv(p.getString("pr")))
+                    put("sexe", nv(p.getString("sx"))); put("date_naissance", nv(p.getString("dn"))); put("date_bapteme", nv(p.getString("db")))
+                    put("telephone", nv(p.getString("tel"))); put("adresse", nv(p.getString("adr"))); put("notes", nv(p.getString("nt")))
+                    put("groupe_id", gIds[p.getInt("g")] ?: JSONObject.NULL)
+                    put("privilege", nv(p.getString("pv"))); put("service", p.getString("sv"))
+                    put("statut", "membre"); put("esperance", "autre_brebis")
+                    put("sourd", false); put("aveugle", false); put("prive_liberte", false); put("isole", false)
+                    put("deleted_at", JSONObject.NULL)
+                }, true)
+                ajoutes++
+            }
+            if (s.aVille.isBlank() && s.aProvince.isBlank()) Thread {
+                try {
+                    api.rpc("modifier_assemblee", JSONObject().put("p_assemblee", s.assembleeId).put("p_nom", s.assembleeNom)
+                        .put("p_ville", "Kisangani").put("p_province", "Tshopo").put("p_numero", "56176")
+                        .put("p_territoires_total", if (s.terrTotal >= 0) s.terrTotal else JSONObject.NULL)
+                        .put("p_territoires_non_travailles", if (s.terrNon >= 0) s.terrNon else JSONObject.NULL)
+                        .put("p_accepte_aide", when (s.aide) { "oui" -> true; "non" -> false; else -> JSONObject.NULL }))
+                    api.loadMembership()
+                } catch (_: Exception) {}
+            }.start()
+            syncSoon()
+            toast("$ajoutes proclamateur(s) importé(s).")
+            listScreen()
         }
     }
 

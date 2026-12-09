@@ -78,7 +78,29 @@ private var anneeS10 = serviceYearStart(currentMonthIso())
 // ====================================================================== tableau de bord
 
 internal fun MainActivity.dashboardScreen() {
-    screen("Tableau de bord", { home() }, refresh = { if (titleView.text == "Tableau de bord") dashboardScreen() }) { c ->
+    screen(s.assembleeNom.ifBlank { "Okapi Manager" }, null, refresh = { if (titleView.text == s.assembleeNom.ifBlank { "Okapi Manager" } && s.assembleeId.isNotEmpty()) dashboardScreen() }) { c ->
+        val up = pendingUpdate
+        if (up != null && up.first > versionCode()) {
+            val k = card(c, 0)
+            k.background = bg(Color.parseColor("#FFF4D6"), 14, Color.parseColor("#E8C766"))
+            text(k, "Mise à jour disponible (version 1.${up.first})", 15f, true)
+            button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
+        }
+        text(c, "Tableau de bord", 22f, true, green, if (up != null && up.first > versionCode()) 12 else 0)
+        text(c, syncLine(), 11.5f, color = grey, top = 2)
+        val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(menu, LinearLayout.LayoutParams(-1, -2))
+        fun pair(a: Pair<String, () -> Unit>, b: Pair<String, () -> Unit>) {
+            val r = LinearLayout(this); r.orientation = LinearLayout.HORIZONTAL
+            for ((i, p) in listOf(a, b).withIndex()) {
+                val bt = button(r, p.first, i == 0, 0, p.second)
+                (bt.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f; if (i > 0) leftMargin = dp(8) }
+            }
+            menu.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
+        pair("Proclamateurs" to { listScreen() }, "Saisir rapports" to { rapportsScreen() })
+        pair("Assistance S-88" to { reunionsScreen() }, "Rapport S-1" to { s1Screen() })
+        pair("Analyse S-10" to { s10Screen() }, "Visite circonscription" to { visitesScreen() })
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
         val m = moisCourant
@@ -122,7 +144,20 @@ internal fun MainActivity.dashboardScreen() {
 
         // Listes de suivi
         val sans = membres.filter { !book.aRapport(it.str("id"), m) }
-        val k1 = card(c, 14)
+        val recus = membres.filter { book.aRapport(it.str("id"), m) }
+        val kr = card(c, 14)
+        text(kr, "Rapports reçus en ${Labels.moisLong(m).lowercase()} (${recus.size} / ${membres.size})", 15f, true)
+        if (recus.isEmpty()) text(kr, "Aucun rapport pour l'instant.", 13f, color = grey, top = 4)
+        for (p in recus) {
+            val pid = p.str("id")
+            val r = book.rapport(pid, m)
+            val det = if (!book.participe(pid, m)) "n'a pas participé" else
+                listOfNotNull("a participé", r?.optInt("cours_bibliques")?.takeIf { it > 0 }?.let { "$it cours" },
+                    r?.optDouble("heures", 0.0)?.takeIf { it > 0 }?.let { "${fmtNum(it)} h" }).joinToString(" · ")
+            val tv = text(kr, "✓ ${nomComplet(p)} — $det", 14f, top = 6)
+            tv.setOnClickListener { rapportEdit(pid, m) { dashboardScreen() } }
+        }
+        val k1 = card(c, 10)
         text(k1, "Sans rapport en ${Labels.moisLong(m).lowercase()} (${sans.size})", 15f, true)
         if (sans.isEmpty()) text(k1, "Tous les rapports sont saisis.", 13f, color = grey, top = 4)
         for (p in sans) {
