@@ -90,6 +90,12 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    10 to listOf(
+        "Rapport S-10 aligné sur le formulaire officiel : l'assistance moyenne utilise les moyennes mensuelles du S-88, divisées par 12.",
+        "Année en cours : les actifs, inactifs et redevenus actifs sont calculés sur les mois déjà écoulés (valeurs provisoires), au lieu de compter à tort des inactifs.",
+        "PDF du S-10 : en-tête comme le formulaire (numéro, nom, ville, province), territoires, rappel de la lettre au bureau de la prédication, lignes Secrétaire et Date.",
+        "Explications du formulaire ajoutées à l'écran du S-10 (actifs, inactifs, territoires de campagnes spéciales)."
+    ),
     9 to listOf(
         "Nouvelle icône de l'application : sobre, avec KGN, Mangobo Okapi et le numéro 56 176 (version monochrome pour les icônes thématiques d'Android 13 et plus).",
         "Toutes les dates se saisissent et s'affichent au format jour/mois/année (le calendrier enregistre la date sans changer vos données).",

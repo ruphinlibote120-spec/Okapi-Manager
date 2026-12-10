@@ -238,6 +238,19 @@ class PdfBuilder {
 
     fun space(h: Float = 8f) { y += h }
 
+    /** Lignes de signature façon formulaire : (étiquette gauche, étiquette droite) sous des pointillés. */
+    fun signatures(gauche: String, droite: String) {
+        ensure(60f)
+        val cv = canvas!!
+        y += 36
+        val mid = pw / 2f
+        cv.drawLine(m, y, mid + 20, y, pLine)
+        cv.drawLine(mid + 60, y, pw - m, y, pLine)
+        cv.drawText(gauche, m, y + 12, pSmall)
+        cv.drawText(droite, mid + 60, y + 12, pSmall)
+        y += 24
+    }
+
     fun section(t: String) {
         ensure(26f)
         canvas!!.drawRect(m, y, pw - m, y + 20, Paint().apply { color = pale })

@@ -466,7 +466,9 @@ internal fun MainActivity.s10Screen() {
     screen("Analyse annuelle S-10", { home() }, refresh = { if (titleView.text == "Analyse annuelle S-10") s10Screen() }) { c ->
         yearBar(c, anneeS10) { anneeS10 = it; s10Screen() }
         val t = Book(db).s10(anneeS10)
-        text(c, "À saisir sur JW Hub avant le 20 septembre. Calculé d'après les S-21 et le S-88 de l'année.", 12.5f, color = grey, top = 4)
+        text(c, "À saisir sur JW Hub avant le 20 septembre. Calculé d'après les S-21 et le S-88 de l'année de service (septembre à août).", 12.5f, color = grey, top = 4)
+        if (anneeS10 == serviceYearStart(currentMonthIso()))
+            text(c, "Année en cours : valeurs provisoires, calculées sur les mois déjà écoulés. Le rapport définitif se fait après août.", 12f, color = grey, top = 4)
 
         val k = card(c, 10)
         text(k, s.assembleeNom, 15f, true)
@@ -474,26 +476,30 @@ internal fun MainActivity.s10Screen() {
         text(k, "Réunion de week-end : ${t.moyenneWeekend ?: "—"}  (${t.moisWeekend} mois saisis)", 14f, top = 4)
         text(k, "Réunion de semaine : ${t.moyenneSemaine ?: "—"}  (${t.moisSemaine} mois saisis)", 14f, top = 2)
         if (t.moisWeekend in 1..11 || t.moisSemaine in 1..11)
-            text(k, "Année incomplète : la moyenne est faite sur les mois saisis.", 12f, color = grey, top = 4)
+            text(k, "Année incomplète : la moyenne est faite sur les mois saisis. (Assemblée créée en cours d'année : rapport pour les mois depuis sa création.)", 12f, color = grey, top = 4)
+        text(k, "Somme des moyennes mensuelles du S-88 divisée par 12, arrondie à l'unité.", 12f, color = grey, top = 2)
 
         kpi(c, listOf("Proclamateurs actifs" to "${t.actifs}", "Proclamateurs inactifs" to "${t.inactifs}"))
         kpi(c, listOf("Redevenus actifs" to "${t.redevenus}", "Sourds (langue des signes)" to "${t.sourds}"))
         kpi(c, listOf("Aveugles" to "${t.aveugles}", "Privés de liberté" to "${t.prives}"))
-        text(c, "Actifs : activité au moins une fois de mars à août. Inactifs : six mois sans activité, le sixième tombant dans l'année. Redevenus actifs : activité rapportée de nouveau après au moins six mois d'inactivité.", 12f, color = grey, top = 8)
+        text(c, "Actifs (pionniers compris, baptisés ou non, réguliers ou irréguliers) : activité rapportée au moins une fois pendant les six derniers mois, de mars à août. Inactifs : six mois sans activité, le sixième mois tombant entre septembre et août ; ceux devenus inactifs les années précédentes et qui le sont toujours ne sont pas comptés. Redevenus actifs : inactifs qui ont de nouveau rapporté une activité dans l'année (une même personne peut être dans les deux nombres).", 12f, color = grey, top = 8)
 
         val tk = card(c, 12)
         text(tk, "Territoires", 14f, true, green)
         text(tk, "Nombre de territoires : " + (if (s.terrTotal >= 0) s.terrTotal.toString() else "non renseigné"), 14f, top = 6)
         text(tk, "Non travaillés pendant l'année : " + (if (s.terrNon >= 0) s.terrNon.toString() else "non renseigné"), 14f, top = 2)
         text(tk, "Accepterait des groupes de la filiale : " + (when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." }), 14f, top = 2)
+        text(tk, "Les territoires parcourus lors de campagnes spéciales sont considérés comme travaillés : ne pas les compter dans les territoires non travaillés.", 12f, color = grey, top = 6)
+        if (s.aide == "oui") text(tk, "En cas de préjugés ou d'autres situations pouvant influencer le choix des personnes à envoyer, expliquez-les dans une lettre séparée adressée au bureau de la prédication (département pour le service).", 12f, color = grey, top = 4)
         if (s.isAdmin()) button(tk, "Modifier ces informations", false, 8) { assembleeDialog() }
 
         button(c, "Exporter le S-10 en PDF", true, 14) { avantExport {
             val b = PdfBuilder()
             b.footer = "Assemblée ${s.assembleeNom}"
             b.header("S-10", "RAPPORT D'ANALYSE DE L'ASSEMBLÉE LOCALE", "Année de service ${anneeLabel(anneeS10)}")
-            b.fields(listOf("Assemblée" to s.assembleeNom, "Année de service" to anneeLabel(anneeS10),
-                "Ville / Province" to listOf(s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "—" }, "Numéro de l'assemblée" to s.aNumero.ifBlank { "—" }))
+            b.fields(listOf("Numéro de l'assemblée" to s.aNumero.ifBlank { "—" },
+                "Nom de l'assemblée / Ville / Dép., prov. ou État" to listOf(s.assembleeNom, s.aVille, s.aProvince).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "—" },
+                "Année de service" to anneeLabel(anneeS10)))
             b.section("Assistance moyenne aux réunions")
             b.line("Assistance moyenne — réunion de week-end", t.moyenneWeekend?.toString() ?: "—")
             b.line("Assistance moyenne — réunion de semaine", t.moyenneSemaine?.toString() ?: "—")
@@ -508,8 +514,10 @@ internal fun MainActivity.s10Screen() {
             b.space(6f)
             b.section("Territoires")
             b.line("Nombre de territoires", if (s.terrTotal >= 0) s.terrTotal.toString() else "—")
-            b.line("Territoires non travaillés", if (s.terrNon >= 0) s.terrNon.toString() else "—")
-            b.line("La filiale peut envoyer des groupes", when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." })
+            b.line("Territoires non travaillés (campagnes spéciales exclues)", if (s.terrNon >= 0) s.terrNon.toString() else "—")
+            b.line("La filiale peut envoyer des groupes pour aider à parcourir ces territoires", when (s.aide) { "oui" -> "Oui"; "non" -> "Non"; else -> "S.o." })
+            if (s.aide == "oui") { b.space(4f); b.text("Si des préjugés ou d'autres situations peuvent influencer le choix des personnes à envoyer, les expliquer dans une lettre séparée adressée au bureau de la prédication (département pour le service).") }
+            b.signatures("Secrétaire", "Date")
             sharePdf(b, "S-10 ${anneeLabel(anneeS10)}")
         } }
     }

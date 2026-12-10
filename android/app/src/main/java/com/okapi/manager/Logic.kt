@@ -143,26 +143,33 @@ class Book(db: Db) {
 
     fun s10(start: Int): S10 {
         val ms = serviceMonths(start)
+        // Année en cours : seuls les mois déjà écoulés comptent (valeurs provisoires jusqu'à fin août).
+        val fin = minOf(ms.last(), currentMonthIso())
+        val ecoules = ms.filter { it <= fin }
+        // Formulaire S-10 : somme des chiffres de la colonne « Assistance moyenne par semaine » du S-88
+        // (un chiffre arrondi par mois), divisée par 12, arrondie à l'unité.
         fun moyenneAnnee(type: String): Pair<Int?, Int> {
-            val vals = ms.mapNotNull { moyenneExacte(it, type) }
+            val vals = ms.mapNotNull { moyenneReunion(it, type) }
             if (vals.isEmpty()) return null to 0
             val div = if (vals.size == 12) 12 else vals.size
-            return Math.round(vals.sum() / div).toInt() to vals.size
+            return Math.round(vals.sum().toDouble() / div).toInt() to vals.size
         }
         val (ms1, n1) = moyenneAnnee("semaine")
         val (mw, n2) = moyenneAnnee("weekend")
         var actifs = 0; var inactifs = 0; var redevenus = 0
-        val derniers = ms.takeLast(6)
+        // Actifs : activité au moins une fois pendant les six derniers mois (mars à août pour une année terminée)
+        val derniers = (0..5).map { addMonths(fin, -it) }
         for (p in membres) {
             val pid = p.str("id")
             if (derniers.any { participe(pid, it) }) actifs++
-            // Devenu inactif : six mois sans activité dont le sixième tombe dans l'année, alors qu'il était actif juste avant
-            val devenuInactif = ms.any { m ->
+            // Devenu inactif : six mois sans activité dont le sixième tombe dans l'année (septembre à août),
+            // alors qu'il était actif juste avant. Ceux devenus inactifs les années précédentes ne sont pas comptés.
+            val devenuInactif = ecoules.any { m ->
                 (0..5).none { participe(pid, addMonths(m, -it)) } && participe(pid, addMonths(m, -6))
             }
             if (devenuInactif) inactifs++
-            // Redevenu actif : activité de nouveau rapportée après au moins six mois sans activité
-            val redevenu = ms.any { m ->
+            // Redevenu actif : activité de nouveau rapportée, dans l'année, après au moins six mois sans activité
+            val redevenu = ecoules.any { m ->
                 participe(pid, m) && (1..6).none { participe(pid, addMonths(m, -it)) } &&
                     (7..60).any { participe(pid, addMonths(m, -it)) }
             }
