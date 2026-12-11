@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -276,4 +277,60 @@ internal fun MainActivity.dialogueNouveautes(list: List<Pair<Int, List<String>>>
     if (!all && list.size > 1) b.setNeutralButton("Tout ignorer") { _, _ -> s.seenNotes = max }
     b.setOnCancelListener { s.seenNotes = max }
     b.show()
+}
+
+// ---------------------------------------------------------------- nouveaux proclamateurs
+
+private var nouveauxPeriode = 12
+
+/** Liste à part : proclamateurs commencés récemment, avec leur premier rapport. */
+internal fun MainActivity.nouveauxScreen() {
+    tab = 1
+    screen("Nouveaux proclamateurs", { listScreen() }, refresh = { if (titleView.text == "Nouveaux proclamateurs") nouveauxScreen() }) { c ->
+        val periodes = listOf(3 to "3 derniers mois", 6 to "6 derniers mois", 12 to "12 derniers mois", 0 to "Depuis toujours")
+        val sp = spinner(c, "Période", periodes.map { it.second }, periodes.indexOfFirst { it.first == nouveauxPeriode }.coerceAtLeast(0))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(box, LinearLayout.LayoutParams(-1, -2))
+
+        fun render() {
+            box.removeAllViews()
+            val now = currentMonthIso()
+            val limite = if (nouveauxPeriode == 0) "" else addMonths(now, -(nouveauxPeriode - 1))
+            val rapports = db.all("rapports").filter { it.isNull("deleted_at") }.groupBy { it.str("proclamateur_id") }
+            val rows = db.all("proclamateurs")
+                .filter { it.str("statut") == "membre" }
+                .mapNotNull { o ->
+                    val d = o.str("mois_debut").takeIf { it.length >= 7 }
+                    d?.let { o to (it.substring(0, 7) + "-01") }
+                }
+                .filter { (_, d) -> d <= now && (limite.isEmpty() || d >= limite) }
+                .sortedWith(compareByDescending<Pair<JSONObject, String>> { it.second }.thenBy { cleTri(it.first) })
+            text(box, "${rows.size} nouveau(x) proclamateur(s)", 12f, color = grey, top = 10)
+            if (rows.isEmpty()) vide(box, "🌱", "Aucun nouveau proclamateur", "Les proclamateurs ajoutés pendant cette période apparaîtront ici, avec leur premier rapport.")
+            for ((p, debut) in rows) {
+                val premier = rapports[p.str("id")].orEmpty().minByOrNull { it.str("mois") }
+                val sub = "Début : " + Labels.moisLong(debut)
+                val trailing = if (premier == null) Triple("Pas de rapport", Ui.AMBER_L, Ui.AMBER_T) else Triple("Rapport reçu", Ui.GL, Ui.G)
+                personRow(box, p, sub, emptyList(), trailing, 8) { ficheScreen(p.str("id")) }
+                val k = card(box, 2)
+                if (premier == null) {
+                    text(k, "Premier rapport : pas encore reçu.", 13f, color = grey)
+                } else {
+                    text(k, "Premier rapport : " + Labels.moisLong(premier.str("mois")), 13f, true, green)
+                    val parts = ArrayList<String>()
+                    parts.add(if (premier.optBoolean("a_participe", true) || premier.optDouble("heures", 0.0) > 0) "A participé" else "N'a pas participé")
+                    if (premier.optInt("cours_bibliques") > 0) parts.add("${premier.optInt("cours_bibliques")} cours biblique(s)")
+                    if (premier.optBoolean("pionnier_auxiliaire")) parts.add("Pionnier auxiliaire")
+                    if (premier.optDouble("heures", 0.0) > 0) parts.add("${fmtNum(premier.optDouble("heures"))} h")
+                    text(k, parts.joinToString(" · "), 14f, top = 4)
+                    premier.str("remarques").takeIf { it.isNotBlank() }?.let { text(k, "Observations : $it", 12.5f, color = grey, top = 4) }
+                }
+            }
+        }
+        sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { nouveauxPeriode = periodes[pos].first; render() }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        render()
+    }
 }

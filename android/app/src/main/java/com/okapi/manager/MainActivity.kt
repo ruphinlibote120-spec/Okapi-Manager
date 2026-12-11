@@ -90,6 +90,9 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    12 to listOf(
+        "Nouvelle liste « Nouveaux proclamateurs » (Proclamateurs, en haut) : début de chacun et ce qu'il a donné comme premier rapport."
+    ),
     11 to listOf(
         "Un nouveau proclamateur est compté à partir de son mois de début : il n'apparaît plus dans les mois précédents (rapports, S-1, tableau de bord, S-21).",
         "Quand vous changez le service (pionnier permanent, spécial, missionnaire), vous choisissez le mois d'effet : l'ancien service reste dans les mois passés.",
@@ -753,6 +756,7 @@ class MainActivity : AppCompatActivity() {
         tab = 1
         screen("Proclamateurs", { home() }, refresh = { if (titleView.text == "Proclamateurs") listScreen() }) { c ->
             if (s.canWrite()) button(c, "+ Ajouter un proclamateur", true, 0) { ficheScreen(null) }
+            button(c, "Nouveaux proclamateurs et premier rapport", false, 6) { nouveauxScreen() }
             val search = field(c, "Rechercher un nom", fQuery, InputType.TYPE_CLASS_TEXT)
             val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
             val gIds = listOf("") + groupes.map { it.str("id") }
