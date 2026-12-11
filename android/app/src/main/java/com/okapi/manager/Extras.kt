@@ -159,13 +159,13 @@ internal fun MainActivity.carteAnniversaires(c: LinearLayout) {
 
 internal fun MainActivity.carteAlertes(c: LinearLayout, book: Book, m: String) {
     val alertes = ArrayList<Pair<JSONObject, String>>()
-    for (p in book.membres) {
+    for (p in book.membresDu(m)) {
         val pid = p.str("id")
         var n = 0
         for (i in 0..5) { if (book.participe(pid, addMonths(m, -i))) break; n++ }
         if (n in 4..5) alertes.add(p to "$n mois sans activité : proche de l'inactivité")
         val r = book.rapport(pid, m)
-        if (p.str("service") == "pionnier_permanent" && r != null && r.optDouble("heures", 0.0) <= 0.0)
+        if (serviceDuMois(p, m) == "pionnier_permanent" && r != null && r.optDouble("heures", 0.0) <= 0.0)
             alertes.add(p to "Pionnier permanent sans heures ce mois-ci")
     }
     if (alertes.isEmpty()) return

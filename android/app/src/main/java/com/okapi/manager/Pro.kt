@@ -485,7 +485,7 @@ internal fun MainActivity.problemes(): List<Probleme> {
         if (h > 300) out.add(Probleme(n, "${fmtNum(h)} heures : valeur très élevée", go))
         if (!r.optBoolean("a_participe", true) && h > 0) out.add(Probleme(n, "Des heures sont saisies mais « n'a pas participé »", go))
         if (r.str("mois") == addMonths(ref, -1) || r.str("mois") == ref) {
-            val pionnier = p.str("service") != "aucun" || r.optBoolean("pionnier_auxiliaire")
+            val pionnier = serviceDuMois(p, r.str("mois")) != "aucun" || r.optBoolean("pionnier_auxiliaire")
             if (pionnier && r.optBoolean("a_participe", true) && h <= 0) out.add(Probleme(n, "Pionnier sans heures", go))
         }
         if (p.str("statut") != "membre" && r.str("mois") >= ref) out.add(Probleme(n, "Rapport pour un proclamateur déplacé ou décédé", go))

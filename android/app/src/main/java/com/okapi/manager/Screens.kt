@@ -158,7 +158,7 @@ internal fun MainActivity.dashboardScreen() {
         val book = Book(db)
         val m = moisCourant
         val start = serviceYearStart(m)
-        val membres = book.membres
+        val membres = book.membresDu(m)
         val participants = membres.count { book.participe(it.str("id"), m) }
         val remis = membres.count { book.aRapport(it.str("id"), m) }
         val one = book.s1(m)
