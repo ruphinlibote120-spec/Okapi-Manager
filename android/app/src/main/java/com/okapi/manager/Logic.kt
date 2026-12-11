@@ -73,6 +73,30 @@ class MonthStat(
     val auxiliaires: Int, val moySemaine: Int?, val moyWeekend: Int?
 )
 
+private fun mois10(v: String): String = if (v.length >= 7) v.substring(0, 7) + "-01" else ""
+
+fun membreDuMois(p: JSONObject, mois: String): Boolean {
+    val debut = mois10(p.optString("mois_debut", ""))
+    if (debut.isNotEmpty() && mois < debut) return false
+    val fin = mois10(p.optString("mois_fin", ""))
+    if (fin.isNotEmpty()) return mois <= fin
+    return p.optString("statut", "membre") == "membre"
+}
+
+/** Historique : liste de {mois, service}. Avant la première entrée, c'est l'ancien service qui compte. */
+fun serviceDuMois(p: JSONObject, mois: String): String {
+    val h = p.optJSONArray("service_histo")
+        ?: p.optString("service_histo", "").takeIf { it.startsWith("[") }?.let { try { org.json.JSONArray(it) } catch (e: Exception) { null } }
+    if (h == null || h.length() == 0) return p.optString("service", "aucun")
+    var best = ""; var svc: String? = null
+    for (i in 0 until h.length()) {
+        val e = h.optJSONObject(i) ?: continue
+        val m = mois10(e.optString("mois", ""))
+        if (m <= mois && m >= best) { best = m; svc = e.optString("service", "aucun") }
+    }
+    return svc ?: h.optJSONObject(0)?.optString("avant", "aucun") ?: "aucun"
+}
+
 /** Calculs à partir des données locales : tout est dérivé des rapports (S-4 / S-21) et du relevé S-88. */
 class Book(db: Db) {
     val membres: List<JSONObject> = db.all("proclamateurs").filter { it.str("statut") == "membre" }
@@ -88,6 +112,18 @@ class Book(db: Db) {
     }
 
     fun rapport(pid: String, mois: String): JSONObject? = rapports[pid]?.get(mois)
+
+    private val tous: List<JSONObject> = db.all("proclamateurs")
+
+    /** Le proclamateur est compté ce mois-là : il a commencé au plus tard ce mois et n'est pas encore radié. */
+    fun membreEn(p: JSONObject, mois: String): Boolean = membreDuMois(p, mois)
+
+    /** Proclamateurs comptés pour un mois donné (début, radiation). */
+    fun membresDu(mois: String): List<JSONObject> =
+        tous.filter { membreDuMois(it, mois) }.sortedBy { cleTri(it) }
+
+    /** Service (pionnier permanent…) applicable ce mois-là, d'après l'historique ; sinon le service actuel. */
+    fun serviceEn(p: JSONObject, mois: String): String = serviceDuMois(p, mois)
 
     fun participe(pid: String, mois: String): Boolean {
         val r = rapport(pid, mois) ?: return false
@@ -118,13 +154,13 @@ class Book(db: Db) {
 
     fun s1(mois: String): S1 {
         val o = S1(mois)
-        for (p in membres) {
+        for (p in membresDu(mois)) {
             val pid = p.str("id")
             val r = rapport(pid, mois)
             if (r != null && participe(pid, mois)) {
                 val cours = r.optInt("cours_bibliques")
                 val h = r.optDouble("heures", 0.0)
-                when (p.str("service")) {
+                when (serviceDuMois(p, mois)) {
                     "missionnaire" -> { o.missFiches++; o.missCours += cours; o.missHeures += h }
                     "pionnier_special" -> { o.specFiches++; o.specCours += cours; o.specHeures += h }
                     "pionnier_permanent" -> { o.permFiches++; o.permCours += cours; o.permHeures += h }

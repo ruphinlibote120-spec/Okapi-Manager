@@ -90,6 +90,11 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    11 to listOf(
+        "Un nouveau proclamateur est compté à partir de son mois de début : il n'apparaît plus dans les mois précédents (rapports, S-1, tableau de bord, S-21).",
+        "Quand vous changez le service (pionnier permanent, spécial, missionnaire), vous choisissez le mois d'effet : l'ancien service reste dans les mois passés.",
+        "Un proclamateur déplacé ou décédé reste compté jusqu'au mois précédant sa radiation, et plus après."
+    ),
     10 to listOf(
         "Rapport S-10 aligné sur le formulaire officiel : l'assistance moyenne utilise les moyennes mensuelles du S-88, divisées par 12.",
         "Année en cours : les actifs, inactifs et redevenus actifs sont calculés sur les mois déjà écoulés (valeurs provisoires), au lieu de compter à tort des inactifs.",
@@ -905,6 +910,12 @@ class MainActivity : AppCompatActivity() {
             val naiss = dateField(dr, "Naissance", o.str("date_naissance"))
             val esKeys = Labels.esperances.keys.toList()
             val stKeys = Labels.statuts.keys.toList()
+            // Mois à partir duquel un nouveau service, un début ou une radiation s'applique (jamais avant)
+            val refMois = currentMonthIso()
+            val moisChoix = (-36..1).map { addMonths(refMois, it) }.reversed()
+            val moisLabels = moisChoix.map { Labels.moisLong(it) }
+            val depuis = spinner(bodyS, if (existing == null) "Début de l'activité (compté à partir de ce mois)" else "Changement de service ou de situation : effectif à partir de",
+                moisLabels, moisChoix.indexOf(refMois).coerceAtLeast(0))
             val (el, er) = colonnes(bodyS)
             val esp = spinner(el, "Espérance", Labels.esperances.values.toList(), esKeys.indexOf(o.str("esperance")).coerceAtLeast(0))
             val statut = spinner(er, "Situation", Labels.statuts.values.toList(), stKeys.indexOf(o.str("statut")).coerceAtLeast(0))
@@ -941,7 +952,7 @@ class MainActivity : AppCompatActivity() {
 
             if (ro) {
                 for (v in listOf(nom, postnom, prenom, naiss, bapt, tel, mail, adr, urg, notes)) v.isEnabled = false
-                for (v in listOf(sexe, esp, priv, serv, groupe, statut)) v.isEnabled = false
+                for (v in listOf(sexe, esp, priv, serv, groupe, statut, depuis)) v.isEnabled = false
             } else {
                 setAction("Enregistrer") {
                     val n = nom.text.toString().trim()
@@ -952,9 +963,26 @@ class MainActivity : AppCompatActivity() {
                     put("date_naissance", naiss.isoDate()); put("date_bapteme", bapt.isoDate())
                     o.put("esperance", esKeys[esp.selectedItemPosition])
                     put("privilege", if (sexeKeys[sexe.selectedItemPosition] == "F") "" else prKeys[priv.selectedItemPosition])
-                    o.put("service", seKeys[serv.selectedItemPosition])
+                    val moisEff = moisChoix[depuis.selectedItemPosition]
+                    val ancienService = o.str("service").ifBlank { "aucun" }
+                    val nouveauService = seKeys[serv.selectedItemPosition]
+                    if (existing == null) {
+                        o.put("mois_debut", moisEff)
+                        if (nouveauService != "aucun") o.put("service_histo", org.json.JSONArray().put(JSONObject().put("mois", moisEff).put("service", nouveauService).put("avant", "aucun")))
+                    } else if (nouveauService != ancienService) {
+                        val h = org.json.JSONArray(o.optJSONArray("service_histo")?.toString() ?: "[]")
+                        val libre = JSONObject().put("mois", moisEff).put("service", nouveauService).put("avant", if (h.length() == 0) ancienService else h.getJSONObject(0).optString("avant", "aucun"))
+                        val out = org.json.JSONArray()
+                        for (i in 0 until h.length()) { val e = h.getJSONObject(i); if (!e.optString("mois").startsWith(moisEff.substring(0, 7))) out.put(e) }
+                        out.put(libre)
+                        o.put("service_histo", out)
+                    }
+                    o.put("service", nouveauService)
                     put("groupe_id", gIds[groupe.selectedItemPosition])
-                    o.put("statut", stKeys[statut.selectedItemPosition])
+                    val nouveauStatut = stKeys[statut.selectedItemPosition]
+                    if (nouveauStatut != "membre" && o.str("statut") == "membre") o.put("mois_fin", addMonths(moisEff, -1).let { if (existing == null) moisEff else it })
+                    if (nouveauStatut == "membre") o.put("mois_fin", JSONObject.NULL)
+                    o.put("statut", nouveauStatut)
                     put("telephone", tel.text.toString()); put("email", mail.text.toString())
                     put("adresse", adr.text.toString()); put("contact_urgence", urg.text.toString())
                     o.put("sourd", sourd.isChecked); o.put("aveugle", aveugle.isChecked)
@@ -1079,8 +1107,8 @@ class MainActivity : AppCompatActivity() {
             cours += r?.optInt("cours_bibliques") ?: 0
             heures += r?.optDouble("heures", 0.0) ?: 0.0
             val cells = listOf(
-                shortMonth(m),
-                if (r == null) (if (m > ref) "" else "—") else if (participe) "✓" else "✗",
+                shortMonth(m) + when (serviceDuMois(p, m)) { "pionnier_permanent" -> " · PP"; "pionnier_special" -> " · PS"; "missionnaire" -> " · M"; else -> "" },
+                if (r == null) (if (m > ref || !book.membreEn(p, m)) "" else "—") else if (participe) "✓" else "✗",
                 if (r != null && r.optInt("cours_bibliques") > 0) r.optInt("cours_bibliques").toString() else "",
                 if (r != null && r.optBoolean("pionnier_auxiliaire")) "✓" else "",
                 if (r != null && r.optDouble("heures", 0.0) > 0) fmtNum(r.optDouble("heures")) else ""
@@ -1173,7 +1201,7 @@ class MainActivity : AppCompatActivity() {
 
     internal fun saisieRapide() {
         val book = Book(db)
-        val q = book.membres.filter { !book.aRapport(it.str("id"), moisCourant) }.map { it.str("id") }
+        val q = book.membresDu(moisCourant).filter { !book.aRapport(it.str("id"), moisCourant) }.map { it.str("id") }
         quickStep(q, 0)
     }
 
@@ -1187,7 +1215,7 @@ class MainActivity : AppCompatActivity() {
         screen("Rapports du mois", { home() }, refresh = { if (titleView.text == "Rapports du mois") rapportsScreen() }) { c ->
             monthBar(c) { rapportsScreen() }
             val book = Book(db)
-            val actifs = book.membres
+            val actifs = book.membresDu(moisCourant)
             val remis = actifs.count { book.aRapport(it.str("id"), moisCourant) }
             text(c, "$remis rapport(s) enregistré(s) sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
             if (s.canWriteRapports() && actifs.size > remis) button(c, "Saisie rapide : un par un (${actifs.size - remis} à faire)", true, 10) { saisieRapide() }
@@ -1249,13 +1277,14 @@ class MainActivity : AppCompatActivity() {
             put("remarques", JSONObject.NULL); put("deleted_at", JSONObject.NULL)
         }
         val ro = !s.canWriteRapports()
-        val permanent = p.str("service") != "aucun" && p.str("service").isNotBlank()
+        val svcMois = serviceDuMois(p, mois)
+        val permanent = svcMois != "aucun" && svcMois.isNotBlank()
         screen(Labels.moisLong(mois), back) { c ->
             if (info != null) text(c, info, 12f, color = grey)
             text(c, nomComplet(p), 18f, true, green)
             val slot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(slot, LinearLayout.LayoutParams(-1, -2))
-            if (permanent) text(c, Labels.services[p.str("service")] ?: "", 13f, color = grey, top = 2)
+            if (permanent) text(c, Labels.services[svcMois] ?: "", 13f, color = grey, top = 2)
             val sw = Switch(this)
             sw.text = "A participé à la prédication ce mois-ci"
             sw.isChecked = o.optBoolean("a_participe", true)
