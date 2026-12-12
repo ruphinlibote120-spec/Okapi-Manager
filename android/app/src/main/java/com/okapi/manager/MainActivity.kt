@@ -95,7 +95,9 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Le code s'envoie directement par WhatsApp, par SMS ou par une autre application.",
         "Réglages > Utilisateurs : nommer un co-administrateur, changer le rôle d'une personne ou la radier.",
         "Le propriétaire garde le dernier mot : un co-administrateur peut tout faire, mais ne peut ni modifier ni radier le propriétaire.",
-        "Le propriétaire voit dans le journal tout ce que chaque personne a fait, et peut afficher l'activité d'une personne précise."
+        "Le propriétaire voit dans le journal tout ce que chaque personne a fait, et peut afficher l'activité d'une personne précise.",
+        "Fiche d'un proclamateur (homme) : nouvelle rubrique « Accès à l'application » pour le nommer co-administrateur ou lui donner un autre rôle.",
+        "Petite animation à l'ouverture des écrans retirée."
     ),
     12 to listOf(
         "Nouvelle liste « Nouveaux proclamateurs » (Proclamateurs, en haut) : début de chacun et ce qu'il a donné comme premier rapport."
@@ -339,8 +341,7 @@ class MainActivity : AppCompatActivity() {
         actionView.visibility = View.GONE
         build(content)
         scroll.scrollTo(0, 0)
-        content.alpha = 0f; content.translationY = dp(10).toFloat()
-        content.animate().alpha(1f).translationY(0f).setDuration(190).start()
+        content.animate().cancel(); content.alpha = 1f; content.translationY = 0f
         val ready = s.loggedIn() && s.assembleeId.isNotEmpty()
         if (actionView.visibility != View.VISIBLE) syncView.visibility = if (ready) View.VISIBLE else View.GONE
         header.visibility = if (back == null && !s.loggedIn()) View.GONE else View.VISIBLE
@@ -976,6 +977,30 @@ class MainActivity : AppCompatActivity() {
             val prive = sw(bodyP, "Privé de liberté (prison, hôpital psychiatrique…)", o.optBoolean("prive_liberte"))
             val isole = sw(bodyP, "Vit dans un endroit isolé", o.optBoolean("isole"))
             val notes = field(bodyP, "Notes", o.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
+
+            if (existing != null && s.isAdmin() && o.str("sexe") == "M") {
+                val bodyA = section(c, "Accès à l'application", "Co-administrateur ou autre rôle", false)
+                val info = text(bodyA, "Chargement…", 13f, color = grey, top = 4)
+                var membre: JSONObject? = null
+                var proprio = false
+                button(bodyA, "Nommer co-administrateur ou donner un rôle", true, 8) {
+                    if (proprio) toast("C'est le propriétaire : son rôle ne peut pas être modifié.")
+                    else accesDialog(o.str("id"), nomComplet(o), membre)
+                }
+                Thread {
+                    try {
+                        val rows = api.select("membres_app", "select=id,user_id,role,assemblees(cree_par)&proclamateur_id=eq.${o.str("id")}&limit=1")
+                        bg {
+                            if (rows.length() > 0) {
+                                val m = rows.getJSONObject(0)
+                                membre = m
+                                proprio = m.optJSONObject("assemblees")?.optString("cree_par") == m.getString("user_id")
+                                info.text = if (proprio) "Propriétaire de l'assemblée." else "Rôle actuel : " + (Labels.roles[m.getString("role")] ?: m.getString("role"))
+                            } else info.text = "Pas encore d'accès. Le bouton génère un code à lui envoyer."
+                        }
+                    } catch (x: Exception) { bg { info.text = "Indisponible hors connexion." } }
+                }.start()
+            }
 
             if (ro) {
                 for (v in listOf(nom, postnom, prenom, naiss, bapt, tel, mail, adr, urg, notes)) v.isEnabled = false
@@ -1621,6 +1646,51 @@ class MainActivity : AppCompatActivity() {
             toast("Message copié.")
         }
         dlg.show()
+    }
+
+    /** Donne un rôle à un proclamateur : change son rôle s'il a déjà un accès, sinon génère un code d'accès. */
+    internal fun accesDialog(proclamateurId: String, nom: String, membre: JSONObject?) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val rKeys = Labels.roles.keys.toList()
+        val cur = membre?.getString("role") ?: "admin"
+        val sp = spinner(box, "Rôle de $nom", Labels.roles.values.toList(), rKeys.indexOf(cur).coerceAtLeast(0))
+        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
+        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") }, 0)
+        val b = AlertDialog.Builder(this).setTitle(nom).setView(box)
+            .setPositiveButton(if (membre == null) "Générer le code" else "Enregistrer") { _, _ ->
+                val role = rKeys[sp.selectedItemPosition]
+                Thread {
+                    try {
+                        val grp = if (role == "surveillant") {
+                            if (grs.isEmpty()) throw ApiError("Créez d'abord un groupe de prédication.")
+                            grs[spg.selectedItemPosition].str("id")
+                        } else null
+                        if (membre == null) {
+                            val j = JSONObject().put("p_assemblee", s.assembleeId).put("p_role", role)
+                            if (grp != null) j.put("p_groupe", grp)
+                            val code = api.rpc("creer_invitation", j).trim().trim('"')
+                            bg { showCode(code) }
+                        } else {
+                            val j = JSONObject().put("p_membre", membre.getString("id")).put("p_role", role)
+                            if (grp != null) j.put("p_groupe", grp)
+                            api.rpc("changer_role_membre", j)
+                            bg { toast("Rôle mis à jour."); ficheScreen(proclamateurId) }
+                        }
+                    } catch (x: Exception) { bg { toast(x.message ?: "Erreur") } }
+                }.start()
+            }
+            .setNegativeButton("Annuler", null)
+        if (membre != null) b.setNeutralButton("Radier") { _, _ ->
+            confirm("Radier $nom ? Cette personne ne pourra plus ouvrir les données de l'assemblée.", "Radier") {
+                Thread {
+                    try {
+                        api.rpc("radier_membre", JSONObject().put("p_membre", membre.getString("id")))
+                        bg { toast("$nom est radié(e)."); ficheScreen(proclamateurId) }
+                    } catch (x: Exception) { bg { toast(x.message ?: "Erreur") } }
+                }.start()
+            }
+        }
+        b.show()
     }
 
     /** Actions sur une personne : nommer / changer le rôle, voir son activité, radier. */
