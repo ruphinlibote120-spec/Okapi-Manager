@@ -1596,7 +1596,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun showCode(code: String) {
-        val texte = "Okapi Manager – code d'accès : $code\n\nInstallez l'application ici : ${Config.LIEN_APP}\nPuis ouvrez-la, entrez ce code et votre nom complet (prénom, nom, postnom).\nLe code est valable 7 jours et ne marche qu'une seule fois."
+        val texte = "Okapi Manager – code d'accès : $code\n\n1) Touchez ce lien pour télécharger l'application (le téléchargement démarre tout de suite) : ${Config.LIEN_APP}\n2) Installez-la, ouvrez-la, puis entrez ce code et votre nom complet (prénom, nom, postnom).\nLe code est valable 7 jours et ne marche qu'une seule fois."
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         text(box, code, 30f, true, Ui.G, 6).gravity = Gravity.CENTER
         text(box, "Valable 7 jours, utilisable une seule fois. La personne ouvre l'application, entre ce code et son nom complet : son accès est relié à sa fiche automatiquement.", 13f, color = grey, top = 8)

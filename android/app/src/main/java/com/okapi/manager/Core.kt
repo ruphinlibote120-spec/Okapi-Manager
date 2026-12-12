@@ -21,7 +21,7 @@ object Config {
     const val RELEASES_API = "https://api.github.com/repos/ruphinlibote120-spec/Okapi-Manager/releases/latest"
     const val SCHEMA = "okapi"
     const val ACCES_URL = "https://yzrfgvvncxnzdomcgrcs.supabase.co/functions/v1/okapi-acces"
-    const val LIEN_APP = "https://github.com/ruphinlibote120-spec/Okapi-Manager/releases/latest"
+    const val LIEN_APP = "https://github.com/ruphinlibote120-spec/Okapi-Manager/releases/latest/download/OkapiManager.apk"
 }
 
 /** Libellés français des valeurs stockées. */
