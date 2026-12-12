@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -97,6 +98,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Le propriétaire garde le dernier mot : un co-administrateur peut tout faire, mais ne peut ni modifier ni radier le propriétaire.",
         "Le propriétaire voit dans le journal tout ce que chaque personne a fait, et peut afficher l'activité d'une personne précise.",
         "Fiche d'un proclamateur (homme) : nouvelle rubrique « Accès à l'application » pour le nommer co-administrateur ou lui donner un autre rôle.",
+        "Plusieurs rôles à la fois : cochez Secrétaire, Surveillant de groupe, Lecteur, ou « Tout » pour un co-administrateur.",
         "Petite animation à l'ouverture des écrans retirée."
     ),
     12 to listOf(
@@ -983,19 +985,19 @@ class MainActivity : AppCompatActivity() {
                 val info = text(bodyA, "Chargement…", 13f, color = grey, top = 4)
                 var membre: JSONObject? = null
                 var proprio = false
-                button(bodyA, "Nommer co-administrateur ou donner un rôle", true, 8) {
+                button(bodyA, "Nommer co-administrateur ou donner des rôles", true, 8) {
                     if (proprio) toast("C'est le propriétaire : son rôle ne peut pas être modifié.")
                     else accesDialog(o.str("id"), nomComplet(o), membre)
                 }
                 Thread {
                     try {
-                        val rows = api.select("membres_app", "select=id,user_id,role,assemblees(cree_par)&proclamateur_id=eq.${o.str("id")}&limit=1")
+                        val rows = api.select("membres_app", "select=id,user_id,role,roles,groupe_id,assemblees(cree_par)&proclamateur_id=eq.${o.str("id")}&limit=1")
                         bg {
                             if (rows.length() > 0) {
                                 val m = rows.getJSONObject(0)
                                 membre = m
                                 proprio = m.optJSONObject("assemblees")?.optString("cree_par") == m.getString("user_id")
-                                info.text = if (proprio) "Propriétaire de l'assemblée." else "Rôle actuel : " + (Labels.roles[m.getString("role")] ?: m.getString("role"))
+                                info.text = if (proprio) "Propriétaire de l'assemblée." else "Rôles actuels : " + rolesLabel(rolesDe(m))
                             } else info.text = "Pas encore d'accès. Le bouton génère un code à lui envoyer."
                         }
                     } catch (x: Exception) { bg { info.text = "Indisponible hors connexion." } }
@@ -1485,7 +1487,7 @@ class MainActivity : AppCompatActivity() {
                 text(box, "Chargement de la liste…", 13f, color = grey, top = 8)
                 Thread {
                     try {
-                        val rows = api.select("membres_app", "select=id,user_id,role,nom_affiche,assemblees(cree_par)&assemblee_id=eq.${s.assembleeId}&order=created_at.asc")
+                        val rows = api.select("membres_app", "select=id,user_id,role,roles,groupe_id,nom_affiche,assemblees(cree_par)&assemblee_id=eq.${s.assembleeId}&order=created_at.asc")
                         bg {
                             box.removeAllViews()
                             var autres = 0
@@ -1494,7 +1496,7 @@ class MainActivity : AppCompatActivity() {
                                 val me = r.getString("user_id") == s.userId
                                 val owner = r.optJSONObject("assemblees")?.optString("cree_par") == r.getString("user_id")
                                 val nm = r.str("nom_affiche").ifBlank { "(sans nom)" }
-                                val rl = if (owner) "Propriétaire" else (Labels.roles[r.getString("role")] ?: "")
+                                val rl = if (owner) "Propriétaire" else rolesLabel(rolesDe(r))
                                 val line = text(box, "• $nm · $rl" + if (me) "  — vous" else "", 14f, top = 8)
                                 if (!me && !owner) { autres++; line.setOnClickListener { membreDialog(r, nm) } }
                             }
@@ -1594,23 +1596,61 @@ class MainActivity : AppCompatActivity() {
         b.show()
     }
 
+    internal class ChoixRoles(val tout: CheckBox, val cases: LinkedHashMap<String, CheckBox>, val spg: Spinner, val grs: List<JSONObject>) {
+        fun roles(): List<String> = if (tout.isChecked) listOf("admin") else cases.filter { it.value.isChecked }.keys.toList()
+        /** Le groupe n'est nécessaire que si le seul pouvoir est celui de surveillant de groupe. */
+        fun groupe(): String? = if (roles() == listOf("surveillant")) grs.getOrNull(spg.selectedItemPosition)?.str("id") else null
+        fun erreur(): String? = when {
+            roles().isEmpty() -> "Choisissez au moins un rôle."
+            roles() == listOf("surveillant") && grs.isEmpty() -> "Créez d'abord un groupe de prédication."
+            else -> null
+        }
+    }
+
+    /** Cases à cocher : « Tout » (co-administrateur) ou plusieurs rôles à la fois. */
+    internal fun choixRoles(box: LinearLayout, init: List<String>, groupeInit: String = ""): ChoixRoles {
+        text(box, "Rôles (vous pouvez en cocher plusieurs)", 12f, color = grey, top = 10)
+        val tout = CheckBox(this).apply { text = "Tout : co-administrateur (tous les rôles)"; isChecked = "admin" in init }
+        box.addView(tout)
+        val cases = LinkedHashMap<String, CheckBox>()
+        for ((k, label) in listOf("secretaire" to "Secrétaire (saisie et modification)", "surveillant" to "Surveillant de groupe (rapports de son groupe)", "lecteur" to "Lecteur (consultation)")) {
+            val cb = CheckBox(this).apply { text = label; isChecked = "admin" in init || k in init }
+            box.addView(cb); cases[k] = cb
+        }
+        var busy = false
+        tout.setOnCheckedChangeListener { _, on -> if (!busy) { busy = true; cases.values.forEach { it.isChecked = on }; busy = false } }
+        cases.values.forEach { cb -> cb.setOnCheckedChangeListener { _, _ -> if (!busy) { busy = true; tout.isChecked = false; busy = false } } }
+        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
+        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") },
+            grs.indexOfFirst { it.str("id") == groupeInit }.coerceAtLeast(0))
+        return ChoixRoles(tout, cases, spg, grs)
+    }
+
+    /** Rôles d'une ligne membres_app (colonne roles, ou l'ancien rôle unique). */
+    internal fun rolesDe(r: JSONObject): List<String> {
+        val a = r.optJSONArray("roles")
+        val l = if (a != null && a.length() > 0) (0 until a.length()).map { a.getString(it) } else listOf(r.optString("role"))
+        return l.filter { it.isNotBlank() }
+    }
+
+    internal fun rolesLabel(l: List<String>): String {
+        if ("admin" in l) return "Co-administrateur (tout)"
+        return listOf("secretaire", "surveillant", "lecteur").filter { it in l }.joinToString(" + ") { Labels.roles[it]?.substringBefore(" (") ?: it }
+    }
+
     internal fun inviteDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val rKeys = Labels.roles.keys.toList()
-        val sp = spinner(box, "Rôle de la personne invitée", Labels.roles.values.toList(), 1)
-        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
-        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") }, 0)
+        val ch = choixRoles(box, listOf("lecteur"))
         AlertDialog.Builder(this).setTitle("Inviter quelqu'un").setView(box)
             .setPositiveButton("Générer le code") { _, _ ->
+                val err = ch.erreur()
+                if (err != null) { toast(err); return@setPositiveButton }
+                val roles = ch.roles(); val grp = ch.groupe()
                 Thread {
                     try {
-                        val raw = api.rpc("creer_invitation", JSONObject().put("p_assemblee", s.assembleeId).put("p_role", rKeys[sp.selectedItemPosition]).also { j ->
-                            if (rKeys[sp.selectedItemPosition] == "surveillant") {
-                                if (grs.isEmpty()) throw ApiError("Créez d'abord un groupe de prédication.")
-                                j.put("p_groupe", grs[spg.selectedItemPosition].str("id"))
-                            }
-                        })
-                        val code = raw.trim().trim('"')
+                        val j = JSONObject().put("p_assemblee", s.assembleeId).put("p_roles", JSONArray(roles))
+                        if (grp != null) j.put("p_groupe", grp)
+                        val code = api.rpc("creer_invitation_roles", j).trim().trim('"')
                         bg { showCode(code) }
                     } catch (x: Exception) {
                         bg { toast(x.message ?: "Impossible de générer le code (connexion requise).") }
@@ -1649,32 +1689,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Donne un rôle à un proclamateur : change son rôle s'il a déjà un accès, sinon génère un code d'accès. */
+    /** Donne des rôles à un proclamateur : change ses rôles s'il a déjà un accès, sinon génère un code d'accès. */
     internal fun accesDialog(proclamateurId: String, nom: String, membre: JSONObject?) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val rKeys = Labels.roles.keys.toList()
-        val cur = membre?.getString("role") ?: "admin"
-        val sp = spinner(box, "Rôle de $nom", Labels.roles.values.toList(), rKeys.indexOf(cur).coerceAtLeast(0))
-        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
-        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") }, 0)
+        val ch = choixRoles(box, if (membre != null) rolesDe(membre) else listOf("admin"), membre?.str("groupe_id") ?: "")
         val b = AlertDialog.Builder(this).setTitle(nom).setView(box)
             .setPositiveButton(if (membre == null) "Générer le code" else "Enregistrer") { _, _ ->
-                val role = rKeys[sp.selectedItemPosition]
+                val err = ch.erreur()
+                if (err != null) { toast(err); return@setPositiveButton }
+                val roles = ch.roles(); val grp = ch.groupe()
                 Thread {
                     try {
-                        val grp = if (role == "surveillant") {
-                            if (grs.isEmpty()) throw ApiError("Créez d'abord un groupe de prédication.")
-                            grs[spg.selectedItemPosition].str("id")
-                        } else null
                         if (membre == null) {
-                            val j = JSONObject().put("p_assemblee", s.assembleeId).put("p_role", role)
+                            val j = JSONObject().put("p_assemblee", s.assembleeId).put("p_roles", JSONArray(roles))
                             if (grp != null) j.put("p_groupe", grp)
-                            val code = api.rpc("creer_invitation", j).trim().trim('"')
+                            val code = api.rpc("creer_invitation_roles", j).trim().trim('"')
                             bg { showCode(code) }
                         } else {
-                            val j = JSONObject().put("p_membre", membre.getString("id")).put("p_role", role)
+                            val j = JSONObject().put("p_membre", membre.getString("id")).put("p_roles", JSONArray(roles))
                             if (grp != null) j.put("p_groupe", grp)
-                            api.rpc("changer_role_membre", j)
-                            bg { toast("Rôle mis à jour."); ficheScreen(proclamateurId) }
+                            api.rpc("changer_roles_membre", j)
+                            bg { toast("Rôles mis à jour."); ficheScreen(proclamateurId) }
                         }
                     } catch (x: Exception) { bg { toast(x.message ?: "Erreur") } }
                 }.start()
@@ -1695,7 +1730,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Actions sur une personne : nommer / changer le rôle, voir son activité, radier. */
     internal fun membreDialog(r: JSONObject, nom: String) {
-        val items = arrayOf("Nommer ou changer le rôle", "Voir son activité", "Radier de l'application")
+        val items = arrayOf("Nommer ou changer les rôles", "Voir son activité", "Radier de l'application")
         AlertDialog.Builder(this).setTitle(nom).setItems(items) { _, which ->
             when (which) {
                 0 -> roleDialog(r, nom)
@@ -1714,29 +1749,23 @@ class MainActivity : AppCompatActivity() {
 
     internal fun roleDialog(r: JSONObject, nom: String) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
-        val rKeys = Labels.roles.keys.toList()
-        val sp = spinner(box, "Rôle de $nom", Labels.roles.values.toList(), rKeys.indexOf(r.getString("role")).coerceAtLeast(0))
-        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
-        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") }, 0)
-        AlertDialog.Builder(this).setTitle("Rôle").setView(box)
+        val ch = choixRoles(box, rolesDe(r), r.str("groupe_id"))
+        AlertDialog.Builder(this).setTitle("Rôles de $nom").setView(box)
             .setPositiveButton("Enregistrer") { _, _ ->
-                val role = rKeys[sp.selectedItemPosition]
+                val err = ch.erreur()
+                if (err != null) { toast(err); return@setPositiveButton }
+                val roles = ch.roles(); val grp = ch.groupe()
                 Thread {
                     try {
-                        val j = JSONObject().put("p_membre", r.getString("id")).put("p_role", role)
-                        if (role == "surveillant") {
-                            if (grs.isEmpty()) throw ApiError("Créez d'abord un groupe de prédication.")
-                            j.put("p_groupe", grs[spg.selectedItemPosition].str("id"))
-                        }
-                        api.rpc("changer_role_membre", j)
-                        bg { toast("Rôle mis à jour."); reglagesScreen() }
+                        val j = JSONObject().put("p_membre", r.getString("id")).put("p_roles", JSONArray(roles))
+                        if (grp != null) j.put("p_groupe", grp)
+                        api.rpc("changer_roles_membre", j)
+                        bg { toast("Rôles mis à jour."); reglagesScreen() }
                     } catch (x: Exception) { bg { toast(x.message ?: "Erreur") } }
                 }.start()
             }
             .setNegativeButton("Annuler", null).show()
     }
-
-    // ------------------------------------------------------------------ nouveautés
 
     internal fun showNotesIfNeeded() {
         if (NOTES.any { it.first > s.seenNotes }) showNotes(false)
