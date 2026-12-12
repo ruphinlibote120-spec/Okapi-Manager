@@ -20,6 +20,8 @@ object Config {
     const val SUPABASE_KEY = "sb_publishable_mL05J7ceORgyGWS7NdAorA_FftpHIsB"
     const val RELEASES_API = "https://api.github.com/repos/ruphinlibote120-spec/Okapi-Manager/releases/latest"
     const val SCHEMA = "okapi"
+    const val ACCES_URL = "https://yzrfgvvncxnzdomcgrcs.supabase.co/functions/v1/okapi-acces"
+    const val LIEN_APP = "https://github.com/ruphinlibote120-spec/Okapi-Manager/releases/latest"
 }
 
 /** Libellés français des valeurs stockées. */
@@ -45,7 +47,7 @@ object Labels {
         "oint" to "Oint"
     )
     val roles = linkedMapOf(
-        "admin" to "Administrateur",
+        "admin" to "Co-administrateur",
         "secretaire" to "Secrétaire",
         "lecteur" to "Lecteur (consultation)",
         "surveillant" to "Surveillant de groupe"
@@ -106,6 +108,8 @@ class Session(ctx: Context) {
     fun canWrite() = role == "admin" || role == "secretaire"
     fun canWriteRapports() = canWrite() || role == "surveillant"
     var groupeId: String get() = p.getString("gid", "") ?: ""; set(v) = p.edit().putString("gid", v).apply()
+    var proprio: Boolean get() = p.getBoolean("proprio", false); set(v) = p.edit().putBoolean("proprio", v).apply()
+    var devPass: String get() = p.getString("devpass", "") ?: ""; set(v) = p.edit().putString("devpass", v).apply()
     fun isAdmin() = role == "admin"
     fun clear() = p.edit().clear().apply()
 }
@@ -270,11 +274,29 @@ class Api(private val s: Session) {
         return storeTokens(JSONObject(text))
     }
 
+    /** Connexion par code d'accès + nom : le serveur crée l'accès et le fusionne avec la fiche du proclamateur. */
+    fun codeLogin(code: String, nom: String) {
+        val body = JSONObject().put("code", code.trim()).put("nom", nom.trim()).toString()
+        val (st, text) = call("POST", Config.ACCES_URL, body, null)
+        if (st !in 200..299) {
+            val m = try { JSONObject(text).optString("error") } catch (e: Exception) { "" }
+            throw ApiError(if (m.isNotBlank()) m else "Erreur $st", st)
+        }
+        val j = JSONObject(text)
+        if (!storeTokens(j)) throw ApiError("Connexion impossible. Réessayez.", st)
+        s.email = j.optString("email")
+        s.devPass = j.optString("password")
+    }
+
     private fun refreshToken(): Boolean {
         if (s.refresh.isBlank()) return false
         val body = JSONObject().put("refresh_token", s.refresh).toString()
         val (code, text) = call("POST", "${Config.SUPABASE_URL}/auth/v1/token?grant_type=refresh_token", body, null)
-        if (code !in 200..299) return false
+        if (code !in 200..299) {
+            // Accès par code : on rouvre la session avec l'identifiant technique de l'appareil
+            if (s.devPass.isBlank() || s.email.isBlank()) return false
+            return try { signIn(s.email, s.devPass); true } catch (x: Exception) { false }
+        }
         return storeTokens(JSONObject(text))
     }
 
@@ -325,7 +347,7 @@ class Api(private val s: Session) {
     fun loadMembership(): Boolean {
         val r = select(
             "membres_app",
-            "select=assemblee_id,role,groupe_id,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale)&user_id=eq.${s.userId}&limit=1"
+            "select=assemblee_id,role,groupe_id,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale,cree_par)&user_id=eq.${s.userId}&limit=1"
         )
         if (r.length() == 0) return false
         val m = r.getJSONObject(0)
@@ -333,6 +355,7 @@ class Api(private val s: Session) {
         s.role = m.getString("role")
         s.groupeId = m.str("groupe_id")
         val a = m.optJSONObject("assemblees")
+        s.proprio = a != null && a.optString("cree_par") == s.userId
         s.assembleeNom = a?.optString("nom") ?: ""
         s.aVille = a?.str("ville") ?: ""
         s.aProvince = a?.str("province") ?: ""

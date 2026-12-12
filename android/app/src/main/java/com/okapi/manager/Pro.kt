@@ -166,23 +166,24 @@ private fun MainActivity.restaurer(id: String) {
 
 // ================================================================== journal des modifications
 
-internal fun MainActivity.journalScreen() {
+internal fun MainActivity.journalScreen(userId: String? = null, nom: String = "") {
     tab = 4
-    screen("Journal des modifications", { reglagesScreen() }, refresh = { if (titleView.text == "Journal des modifications") journalScreen() }) { c ->
-        text(c, "Qui a modifié quoi, et quand (les 150 dernières actions).", 13f, color = grey)
+    val titre = if (userId == null) "Journal des modifications" else "Activité de $nom"
+    screen(titre, { reglagesScreen() }, refresh = { if (titleView.text == titre) journalScreen(userId, nom) }) { c ->
+        text(c, if (userId == null) "Qui a modifié quoi, et quand (les 150 dernières actions)." else "Tout ce que cette personne a fait (les 150 dernières actions).", 13f, color = grey)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         c.addView(box, LinearLayout.LayoutParams(-1, -2))
         text(box, "Chargement…", 13f, color = grey, top = 12)
         Thread {
             try {
-                val rows = api.select("journal", "select=created_at,user_email,action,resume,table_name&assemblee_id=eq.${s.assembleeId}&order=created_at.desc&limit=150")
+                val rows = api.select("journal", "select=created_at,user_email,action,resume,table_name&assemblee_id=eq.${s.assembleeId}" + (if (userId != null) "&user_id=eq.$userId" else "") + "&order=created_at.desc&limit=150")
                 bg {
                     box.removeAllViews()
                     if (rows.length() == 0) vide(box, "📋", "Journal vide", "Les prochaines modifications apparaîtront ici.")
                     for (i in 0 until rows.length()) {
                         val r = rows.getJSONObject(i)
                         val k = card(box, 6)
-                        val ico = when (r.str("action")) { "ajouté" -> "＋"; "supprimé" -> "✕"; else -> "✎" }
+                        val ico = when (r.str("action")) { "ajouté" -> "＋"; "supprimé", "radié" -> "✕"; "nommé" -> "★"; "connecté" -> "→"; else -> "✎" }
                         text(k, "$ico ${r.str("action").replaceFirstChar { it.uppercase() }} · ${r.str("resume")}", 14f, true)
                         text(k, heureLocale(r.str("created_at")) + " · " + r.str("user_email").ifBlank { "—" }, 12f, color = grey, top = 2)
                     }

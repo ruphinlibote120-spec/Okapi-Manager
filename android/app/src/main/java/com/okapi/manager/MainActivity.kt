@@ -50,7 +50,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Rapports mensuels : heures, publications, vidéos, nouvelles visites, études.",
         "Résumé du mois et liste des rapports manquants.",
         "Synchronisation entre plusieurs téléphones, avec fonctionnement hors connexion.",
-        "Invitations par code pour ajouter des utilisateurs (administrateur, secrétaire, lecteur)."
+        "Invitations par code pour ajouter des utilisateurs (co-administrateur, secrétaire, lecteur)."
     ),
     2 to listOf(
         "Nouveau tableau de bord : indicateurs du mois, graphiques de l'année de service, suivi de chaque proclamateur.",
@@ -89,6 +89,13 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Carte « À surveiller » : proclamateurs proches de l'inactivité.",
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
+    ),
+    13 to listOf(
+        "Nouvelle connexion : plus d'e-mail ni de mot de passe. L'administrateur génère un code d'accès ; la personne le saisit avec son nom complet et son accès est relié à sa fiche automatiquement.",
+        "Le code s'envoie directement par WhatsApp, par SMS ou par une autre application.",
+        "Réglages > Utilisateurs : nommer un co-administrateur, changer le rôle d'une personne ou la radier.",
+        "Le propriétaire garde le dernier mot : un co-administrateur peut tout faire, mais ne peut ni modifier ni radier le propriétaire.",
+        "Le propriétaire voit dans le journal tout ce que chaque personne a fait, et peut afficher l'activité d'une personne précise."
     ),
     12 to listOf(
         "Nouvelle liste « Nouveaux proclamateurs » (Proclamateurs, en haut) : début de chacun et ce qu'il a donné comme premier rapport."
@@ -511,26 +518,19 @@ class MainActivity : AppCompatActivity() {
             c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
             text(c, "Bienvenue", 20f, true, Ui.INK, 18)
-            text(c, "Connectez-vous pour retrouver les données de votre assemblée.", 14f, color = grey, top = 4)
-            val email = field(c, "Adresse e-mail", s.email, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-            val pass = field(c, "Mot de passe", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            text(c, "Entrez le code d'accès que l'administrateur vous a donné, puis votre nom complet tel qu'il figure dans la liste de l'assemblée.", 14f, color = grey, top = 4)
+            val codeF = field(c, "Code d'accès", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val nomF = field(c, "Votre nom complet (prénom, nom, postnom)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
             val err = text(c, msg ?: "", 14f, color = Ui.RED, top = 8)
-
-            fun submit(create: Boolean) {
-                val e = email.text.toString().trim()
-                val p = pass.text.toString()
-                if (e.isEmpty() || !e.contains("@")) { err.text = "Entrez une adresse e-mail valide."; return }
-                if (p.length < 6) { err.text = "Le mot de passe doit avoir au moins 6 caractères."; return }
-                err.text = "Connexion en cours…"
+            button(c, "Entrer", true, 12) {
+                val cd = codeF.text.toString().trim()
+                val nm = nomF.text.toString().trim()
+                if (cd.isEmpty()) { err.text = "Entrez le code d'accès."; return@button }
+                if (nm.split(Regex("\\s+")).size < 2) { err.text = "Écrivez votre nom complet (prénom et nom)."; return@button }
+                err.text = "Vérification…"
                 Thread {
                     try {
-                        if (create) {
-                            val open = api.signUp(e, p)
-                            if (!open) {
-                                bg { authScreen("Compte créé. Confirmez votre e-mail, puis connectez-vous.") }
-                                return@Thread
-                            }
-                        } else api.signIn(e, p)
+                        api.codeLogin(cd, nm)
                         bg { afterLogin() }
                     } catch (x: ApiError) {
                         bg { err.text = x.message }
@@ -539,8 +539,31 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.start()
             }
-            button(c, "Se connecter", true, 12) { submit(false) }
-            button(c, "Créer un compte", false, 6) { submit(true) }
+
+            // Propriétaire : connexion par e-mail (reste disponible)
+            val adm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+            val lien = text(c, "Propriétaire : se connecter avec e-mail et mot de passe", 13f, color = Ui.G, top = 22)
+            c.addView(adm, LinearLayout.LayoutParams(-1, -2))
+            lien.setOnClickListener { adm.visibility = if (adm.visibility == android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE }
+            val email = field(adm, "Adresse e-mail", s.email, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val pass = field(adm, "Mot de passe", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+            button(adm, "Se connecter", false, 8) {
+                val e = email.text.toString().trim()
+                val p = pass.text.toString()
+                if (e.isEmpty() || !e.contains("@")) { err.text = "Entrez une adresse e-mail valide."; return@button }
+                if (p.length < 6) { err.text = "Le mot de passe doit avoir au moins 6 caractères."; return@button }
+                err.text = "Connexion en cours…"
+                Thread {
+                    try {
+                        api.signIn(e, p)
+                        bg { afterLogin() }
+                    } catch (x: ApiError) {
+                        bg { err.text = x.message }
+                    } catch (x: Exception) {
+                        bg { err.text = "Pas de connexion Internet." }
+                    }
+                }.start()
+            }
         }
     }
 
@@ -1430,34 +1453,27 @@ class MainActivity : AppCompatActivity() {
             if (s.isAdmin()) {
                 val m = card(c, 12)
                 text(m, "Utilisateurs de l'application", 16f, true)
+                text(m, if (s.proprio) "Vous êtes le propriétaire : vous avez le dernier mot." else "Vous êtes co-administrateur : vous pouvez tout faire, le propriétaire voit l'historique.", 12f, color = grey, top = 2)
                 button(m, "Inviter quelqu'un (générer un code)", true, 8) { inviteDialog() }
                 val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 m.addView(box, LinearLayout.LayoutParams(-1, -2))
                 text(box, "Chargement de la liste…", 13f, color = grey, top = 8)
                 Thread {
                     try {
-                        val rows = api.select("membres_app", "select=id,user_id,role,nom_affiche&assemblee_id=eq.${s.assembleeId}&order=created_at.asc")
+                        val rows = api.select("membres_app", "select=id,user_id,role,nom_affiche,assemblees(cree_par)&assemblee_id=eq.${s.assembleeId}&order=created_at.asc")
                         bg {
                             box.removeAllViews()
+                            var autres = 0
                             for (i in 0 until rows.length()) {
                                 val r = rows.getJSONObject(i)
                                 val me = r.getString("user_id") == s.userId
-                                val nm = r.str("nom_affiche").ifBlank { "(sans nom)" } + if (me) "  — vous" else ""
-                                val line = text(box, "• $nm · ${Labels.roles[r.getString("role")] ?: ""}", 14f, top = 8)
-                                if (!me) line.setOnClickListener {
-                                    confirm("Retirer $nm de l'assemblée ?", "Retirer") {
-                                        Thread {
-                                            try {
-                                                api.delete("membres_app", "id=eq.${r.getString("id")}")
-                                                bg { reglagesScreen() }
-                                            } catch (x: Exception) {
-                                                bg { toast(x.message ?: "Erreur") }
-                                            }
-                                        }.start()
-                                    }
-                                }
+                                val owner = r.optJSONObject("assemblees")?.optString("cree_par") == r.getString("user_id")
+                                val nm = r.str("nom_affiche").ifBlank { "(sans nom)" }
+                                val rl = if (owner) "Propriétaire" else (Labels.roles[r.getString("role")] ?: "")
+                                val line = text(box, "• $nm · $rl" + if (me) "  — vous" else "", 14f, top = 8)
+                                if (!me && !owner) { autres++; line.setOnClickListener { membreDialog(r, nm) } }
                             }
-                            if (rows.length() > 1) text(box, "Touchez un utilisateur pour le retirer.", 12f, color = grey, top = 8)
+                            if (autres > 0) text(box, "Touchez une personne pour la nommer, la radier ou voir son activité.", 12f, color = grey, top = 8)
                         }
                     } catch (x: Exception) {
                         bg { box.removeAllViews(); text(box, "Liste indisponible hors connexion.", 13f, color = grey, top = 8) }
@@ -1580,19 +1596,74 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun showCode(code: String) {
-        val msg = "Code : $code\n\nValable 7 jours, utilisable une seule fois. La personne installe Okapi Manager, crée un compte, puis choisit « Rejoindre une assemblée » et saisit ce code."
-        AlertDialog.Builder(this).setTitle("Code d'invitation").setMessage(msg)
-            .setPositiveButton("Partager") { _, _ ->
-                val i = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "Code d'invitation Okapi Manager : $code (valable 7 jours)")
-                startActivity(Intent.createChooser(i, "Partager le code"))
+        val texte = "Okapi Manager – code d'accès : $code\n\nInstallez l'application ici : ${Config.LIEN_APP}\nPuis ouvrez-la, entrez ce code et votre nom complet (prénom, nom, postnom).\nLe code est valable 7 jours et ne marche qu'une seule fois."
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        text(box, code, 30f, true, Ui.G, 6).gravity = Gravity.CENTER
+        text(box, "Valable 7 jours, utilisable une seule fois. La personne ouvre l'application, entre ce code et son nom complet : son accès est relié à sa fiche automatiquement.", 13f, color = grey, top = 8)
+        val dlg = AlertDialog.Builder(this).setTitle("Code d'accès").setView(box)
+            .setNegativeButton("Fermer", null).create()
+        button(box, "Envoyer par WhatsApp", true, 14) {
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("com.whatsapp").putExtra(Intent.EXTRA_TEXT, texte)
+            try { startActivity(i) } catch (x: Exception) {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=" + Uri.encode(texte)))) }
+                catch (y: Exception) { toast("WhatsApp n'est pas installé.") }
             }
-            .setNeutralButton("Copier") { _, _ ->
-                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("code", code))
-                toast("Code copié.")
+        }
+        button(box, "Envoyer par SMS", false, 6) {
+            try { startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).putExtra("sms_body", texte)) }
+            catch (x: Exception) { toast("Aucune application de messages trouvée.") }
+        }
+        button(box, "Autre application…", false, 6) {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texte), "Partager le code"))
+        }
+        button(box, "Copier le message", false, 6) {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", texte))
+            toast("Message copié.")
+        }
+        dlg.show()
+    }
+
+    /** Actions sur une personne : nommer / changer le rôle, voir son activité, radier. */
+    internal fun membreDialog(r: JSONObject, nom: String) {
+        val items = arrayOf("Nommer ou changer le rôle", "Voir son activité", "Radier de l'application")
+        AlertDialog.Builder(this).setTitle(nom).setItems(items) { _, which ->
+            when (which) {
+                0 -> roleDialog(r, nom)
+                1 -> journalScreen(r.getString("user_id"), nom)
+                2 -> confirm("Radier $nom ? Cette personne ne pourra plus ouvrir les données de l'assemblée.", "Radier") {
+                    Thread {
+                        try {
+                            api.rpc("radier_membre", JSONObject().put("p_membre", r.getString("id")))
+                            bg { toast("$nom est radié(e)."); reglagesScreen() }
+                        } catch (x: Exception) { bg { toast(x.message ?: "Erreur") } }
+                    }.start()
+                }
             }
-            .setNegativeButton("Fermer", null).show()
+        }.setNegativeButton("Fermer", null).show()
+    }
+
+    internal fun roleDialog(r: JSONObject, nom: String) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val rKeys = Labels.roles.keys.toList()
+        val sp = spinner(box, "Rôle de $nom", Labels.roles.values.toList(), rKeys.indexOf(r.getString("role")).coerceAtLeast(0))
+        val grs = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
+        val spg = spinner(box, "Groupe (pour un surveillant de groupe)", grs.map { groupName(it.str("id")) }.ifEmpty { listOf("Aucun groupe") }, 0)
+        AlertDialog.Builder(this).setTitle("Rôle").setView(box)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val role = rKeys[sp.selectedItemPosition]
+                Thread {
+                    try {
+                        val j = JSONObject().put("p_membre", r.getString("id")).put("p_role", role)
+                        if (role == "surveillant") {
+                            if (grs.isEmpty()) throw ApiError("Créez d'abord un groupe de prédication.")
+                            j.put("p_groupe", grs[spg.selectedItemPosition].str("id"))
+                        }
+                        api.rpc("changer_role_membre", j)
+                        bg { toast("Rôle mis à jour."); reglagesScreen() }
+                    } catch (x: Exception) { bg { toast(x.message ?: "Erreur") } }
+                }.start()
+            }
+            .setNegativeButton("Annuler", null).show()
     }
 
     // ------------------------------------------------------------------ nouveautés
