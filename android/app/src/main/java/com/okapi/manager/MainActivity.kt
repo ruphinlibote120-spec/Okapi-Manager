@@ -98,7 +98,8 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Le propriétaire garde le dernier mot : un co-administrateur peut tout faire, mais ne peut ni modifier ni radier le propriétaire.",
         "Le propriétaire voit dans le journal tout ce que chaque personne a fait, et peut afficher l'activité d'une personne précise.",
         "Fiche d'un proclamateur (homme) : nouvelle rubrique « Accès à l'application » pour le nommer co-administrateur ou lui donner un autre rôle.",
-        "Plusieurs rôles à la fois : cochez Secrétaire, Surveillant de groupe, Lecteur, ou « Tout » pour un co-administrateur.",
+        "Plusieurs rôles à la fois : Surveillant de groupe, Lecteur, ou « Tout » pour un co-administrateur.",
+        "Le propriétaire est administrateur et secrétaire de l'assemblée : ces rôles ne sont attribués qu'à lui.",
         "Petite animation à l'ouverture des écrans retirée."
     ),
     12 to listOf(
@@ -997,7 +998,7 @@ class MainActivity : AppCompatActivity() {
                                 val m = rows.getJSONObject(0)
                                 membre = m
                                 proprio = m.optJSONObject("assemblees")?.optString("cree_par") == m.getString("user_id")
-                                info.text = if (proprio) "Propriétaire de l'assemblée." else "Rôles actuels : " + rolesLabel(rolesDe(m))
+                                info.text = if (proprio) "Propriétaire, administrateur et secrétaire." else "Rôles actuels : " + rolesLabel(rolesDe(m))
                             } else info.text = "Pas encore d'accès. Le bouton génère un code à lui envoyer."
                         }
                     } catch (x: Exception) { bg { info.text = "Indisponible hors connexion." } }
@@ -1414,7 +1415,7 @@ class MainActivity : AppCompatActivity() {
         screen("Réglages", { home() }, refresh = { if (titleView.text == "Réglages") reglagesScreen() }) { c ->
             val k = card(c, 0)
             text(k, s.email, 14f, true)
-            text(k, "${s.assembleeNom} · ${Labels.roles[s.role] ?: s.role}", 13f, color = grey, top = 2)
+            text(k, "${s.assembleeNom} · " + (if (s.proprio) "Propriétaire · Administrateur · Secrétaire" else (Labels.roles[s.role] ?: s.role)), 13f, color = grey, top = 2)
             text(k, syncLine(), 12f, color = grey, top = 6)
             button(k, "Synchroniser maintenant", true, 8) { syncNow(true) }
 
@@ -1496,7 +1497,7 @@ class MainActivity : AppCompatActivity() {
                                 val me = r.getString("user_id") == s.userId
                                 val owner = r.optJSONObject("assemblees")?.optString("cree_par") == r.getString("user_id")
                                 val nm = r.str("nom_affiche").ifBlank { "(sans nom)" }
-                                val rl = if (owner) "Propriétaire" else rolesLabel(rolesDe(r))
+                                val rl = if (owner) "Propriétaire · Administrateur · Secrétaire" else rolesLabel(rolesDe(r))
                                 val line = text(box, "• $nm · $rl" + if (me) "  — vous" else "", 14f, top = 8)
                                 if (!me && !owner) { autres++; line.setOnClickListener { membreDialog(r, nm) } }
                             }
@@ -1609,11 +1610,11 @@ class MainActivity : AppCompatActivity() {
 
     /** Cases à cocher : « Tout » (co-administrateur) ou plusieurs rôles à la fois. */
     internal fun choixRoles(box: LinearLayout, init: List<String>, groupeInit: String = ""): ChoixRoles {
-        text(box, "Rôles (vous pouvez en cocher plusieurs)", 12f, color = grey, top = 10)
-        val tout = CheckBox(this).apply { text = "Tout : co-administrateur (tous les rôles)"; isChecked = "admin" in init }
+        text(box, "Rôles (plusieurs possibles). Le rôle de secrétaire est réservé au propriétaire.", 12f, color = grey, top = 10)
+        val tout = CheckBox(this).apply { text = "Tout : co-administrateur (tous les rôles sauf secrétaire)"; isChecked = "admin" in init }
         box.addView(tout)
         val cases = LinkedHashMap<String, CheckBox>()
-        for ((k, label) in listOf("secretaire" to "Secrétaire (saisie et modification)", "surveillant" to "Surveillant de groupe (rapports de son groupe)", "lecteur" to "Lecteur (consultation)")) {
+        for ((k, label) in listOf("surveillant" to "Surveillant de groupe (rapports de son groupe)", "lecteur" to "Lecteur (consultation)")) {
             val cb = CheckBox(this).apply { text = label; isChecked = "admin" in init || k in init }
             box.addView(cb); cases[k] = cb
         }
