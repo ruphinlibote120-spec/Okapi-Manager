@@ -90,6 +90,10 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    16 to listOf(
+        "Tableau de bord, « Ce mois » : trois cartes par ligne, une ligne par catégorie (proclamateurs, pionniers auxiliaires, pionniers permanents) avec le nombre de fiches, les heures et les cours bibliques, comme dans le S-1.",
+        "Assistance aux réunions : week-end et semaine côte à côte, avec un raccourci pour la saisir."
+    ),
     15 to listOf(
         "Les mentions « pionniers spéciaux » et « missionnaires » sont retirées partout : tableau de bord, S-1 (écran et PDF), filtres, fiche et S-21."
     ),
