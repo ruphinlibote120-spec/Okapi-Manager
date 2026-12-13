@@ -459,9 +459,13 @@ class MainActivity : AppCompatActivity() {
         return et
     }
 
-    internal fun spinner(p: LinearLayout, label: String, options: List<String>, sel: Int): Spinner {
+    internal fun spinner(
+        p: LinearLayout, label: String, options: List<String>, sel: Int,
+        sections: Map<Int, String> = emptyMap(), badges: List<String>? = null, alertes: Set<Int> = emptySet()
+    ): Spinner {
         text(p, label, 12f, color = grey, top = 10)
-        val sp = Spinner(this)
+        val sp = SheetSpinner(this)
+        sp.titre = label; sp.sections = sections; sp.badges = badges; sp.alertes = alertes
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, options)
         sp.setSelection(sel.coerceIn(0, maxOf(0, options.size - 1)))
         val box = LinearLayout(this)
@@ -733,10 +737,11 @@ class MainActivity : AppCompatActivity() {
 
     internal val filtres = linkedMapOf(
         "membres" to "Membres de l'assemblée",
-        "sans_rapport" to "★ Sans rapport ce mois-ci",
-        "sans_groupe" to "★ Sans groupe",
-        "sans_tel" to "★ Sans téléphone",
-        "sans_sexe" to "★ Sexe non renseigné",
+        "tous" to "Tous",
+        "sans_rapport" to "Sans rapport ce mois-ci",
+        "sans_groupe" to "Sans groupe",
+        "sans_tel" to "Sans téléphone",
+        "sans_sexe" to "Sexe non renseigné",
         "baptises" to "Baptisés",
         "non_baptises" to "Non baptisés",
         "anciens" to "Anciens",
@@ -746,8 +751,7 @@ class MainActivity : AppCompatActivity() {
         "deplaces" to "Déplacés",
         "decedes" to "Décédés",
         "hommes" to "Hommes (frères)",
-    "femmes" to "Femmes (sœurs)",
-    "tous" to "Tous"
+        "femmes" to "Femmes (sœurs)"
     )
 
     internal var fTri = "nom"
@@ -796,7 +800,15 @@ class MainActivity : AppCompatActivity() {
             val gNames = listOf("Tous les groupes") + groupes.map { groupName(it.str("id")) }
             val sg = spinner(c, "Groupe", gNames, gIds.indexOf(fGroupe).coerceAtLeast(0))
             val stKeys = filtres.keys.toList()
-            val ss = spinner(c, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0))
+            val bookN = Book(db); val tousN = db.all("proclamateurs"); val refN = currentMonthIso()
+            val nombres = stKeys.map { appliquerFiltre(it, tousN, bookN, refN).size }
+            val verifier = setOf("sans_rapport", "sans_groupe", "sans_tel", "sans_sexe")
+            val ss = spinner(c, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0),
+                sections = mapOf(
+                    stKeys.indexOf("membres") to "Général", stKeys.indexOf("sans_rapport") to "À vérifier",
+                    stKeys.indexOf("baptises") to "Statut et service", stKeys.indexOf("hommes") to "Genre"),
+                badges = nombres.map { it.toString() },
+                alertes = stKeys.indices.filter { stKeys[it] in verifier && nombres[it] > 0 }.toSet())
             val triKeys = tris.keys.toList()
             val st = spinner(c, "Présenter par", tris.values.toList(), triKeys.indexOf(fTri).coerceAtLeast(0))
             val perso = filtresPerso()
@@ -818,24 +830,7 @@ class MainActivity : AppCompatActivity() {
                 val book = Book(db)
                 var rows = db.all("proclamateurs")
                 val ref = currentMonthIso()
-                rows = when (fStatut) {
-                    "membres" -> rows.filter { it.str("statut") == "membre" }
-                    "sans_rapport" -> rows.filter { it.str("statut") == "membre" && !book.aRapport(it.str("id"), moisCourant) }
-                    "sans_groupe" -> rows.filter { it.str("statut") == "membre" && it.str("groupe_id").isBlank() }
-                    "sans_tel" -> rows.filter { it.str("statut") == "membre" && it.str("telephone").isBlank() }
-                    "sans_sexe" -> rows.filter { it.str("statut") == "membre" && it.str("sexe").isBlank() }
-                    "baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isNotBlank() }
-                    "non_baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isBlank() }
-                    "anciens" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "ancien" }
-                    "assistants" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "assistant_ministeriel" }
-                    "perm" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "pionnier_permanent" }
-                    "inactifs" -> rows.filter { it.str("statut") == "membre" && !book.actifSixMois(it.str("id"), ref) }
-                    "hommes" -> rows.filter { it.str("statut") == "membre" && it.str("sexe") == "M" }
-                    "femmes" -> rows.filter { it.str("statut") == "membre" && it.str("sexe") == "F" }
-                    "deplaces" -> rows.filter { it.str("statut") == "deplace" }
-                    "decedes" -> rows.filter { it.str("statut") == "decede" }
-                    else -> rows
-                }
+                rows = appliquerFiltre(fStatut, rows, book, ref)
                 if (fGroupe.isNotEmpty()) rows = rows.filter { it.str("groupe_id") == fGroupe }
                 val q = fQuery.trim().lowercase()
                 if (q.isNotEmpty()) rows = rows.filter { nomComplet(it).lowercase().contains(q) }
