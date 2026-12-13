@@ -58,7 +58,6 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Fiche du proclamateur alignée sur la S-21, avec la grille des 12 mois, les totaux et l'export PDF.",
         "Saisie du rapport mensuel selon la S-4 : participation, cours bibliques, pionnier auxiliaire, heures, observations.",
         "Assistance aux réunions (S-88), rapport mensuel S-1 et analyse annuelle S-10, calculés automatiquement, avec export PDF.",
-        "Pionniers spéciaux et missionnaires suivis à part, hors des trois lignes du S-1.",
         "Préparation de la visite du responsable de circonscription (S-61) : cases à cocher et questions de la page 2."
     ),
     3 to listOf(
@@ -91,6 +90,9 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    15 to listOf(
+        "Les mentions « pionniers spéciaux » et « missionnaires » sont retirées partout : tableau de bord, S-1 (écran et PDF), filtres, fiche et S-21."
+    ),
     13 to listOf(
         "Nouvelle connexion : plus d'e-mail ni de mot de passe. L'administrateur génère un code d'accès ; la personne le saisit avec son nom complet et son accès est relié à sa fiche automatiquement.",
         "Le code s'envoie directement par WhatsApp, par SMS ou par une autre application.",
@@ -107,7 +109,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
     ),
     11 to listOf(
         "Un nouveau proclamateur est compté à partir de son mois de début : il n'apparaît plus dans les mois précédents (rapports, S-1, tableau de bord, S-21).",
-        "Quand vous changez le service (pionnier permanent, spécial, missionnaire), vous choisissez le mois d'effet : l'ancien service reste dans les mois passés.",
+        "Quand vous changez le service (pionnier permanent), vous choisissez le mois d'effet : l'ancien service reste dans les mois passés.",
         "Un proclamateur déplacé ou décédé reste compté jusqu'au mois précédant sa radiation, et plus après."
     ),
     10 to listOf(
@@ -734,8 +736,6 @@ class MainActivity : AppCompatActivity() {
         "anciens" to "Anciens",
         "assistants" to "Assistants",
         "perm" to "Pionniers permanents",
-        "special" to "Pionniers spéciaux",
-        "miss" to "Missionnaires",
         "inactifs" to "Inactifs (6 mois sans activité)",
         "deplaces" to "Déplacés",
         "decedes" to "Décédés",
@@ -824,8 +824,6 @@ class MainActivity : AppCompatActivity() {
                     "anciens" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "ancien" }
                     "assistants" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "assistant_ministeriel" }
                     "perm" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "pionnier_permanent" }
-                    "special" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "pionnier_special" }
-                    "miss" -> rows.filter { it.str("statut") == "membre" && it.str("service") == "missionnaire" }
                     "inactifs" -> rows.filter { it.str("statut") == "membre" && !book.actifSixMois(it.str("id"), ref) }
                     "hommes" -> rows.filter { it.str("statut") == "membre" && it.str("sexe") == "M" }
                     "femmes" -> rows.filter { it.str("statut") == "membre" && it.str("sexe") == "F" }
@@ -840,8 +838,6 @@ class MainActivity : AppCompatActivity() {
                     o.str("privilege") == "ancien" -> "Anciens"
                     o.str("privilege") == "assistant_ministeriel" -> "Assistants"
                     o.str("service") == "pionnier_permanent" -> "Pionniers permanents"
-                    o.str("service") == "pionnier_special" -> "Pionniers spéciaux"
-                    o.str("service") == "missionnaire" -> "Missionnaires"
                     else -> "Proclamateurs"
                 }
                 fun cleGroupe(o: JSONObject): Pair<Int, String> {
@@ -849,7 +845,7 @@ class MainActivity : AppCompatActivity() {
                     return if (g == null || o.str("groupe_id").isBlank()) 9999 to "Sans groupe"
                     else g.optInt("numero", 9998) to groupName(g.str("id"))
                 }
-                val ordreFonction = listOf("Anciens", "Assistants", "Pionniers permanents", "Pionniers spéciaux", "Missionnaires", "Proclamateurs")
+                val ordreFonction = listOf("Anciens", "Assistants", "Pionniers permanents", "Proclamateurs")
                 var sections: List<Pair<String, List<JSONObject>>> = when (fTri) {
                     "prenom" -> listOf("" to rows.sortedBy { (it.str("prenom") + " " + it.str("nom")).lowercase() })
                     "groupe" -> rows.groupBy { cleGroupe(it) }.toList().sortedBy { it.first.first }
@@ -935,7 +931,7 @@ class MainActivity : AppCompatActivity() {
             val bodyS = section(c, "Service et baptême", resumeService(o), true)
             val (pl, pr) = colonnes(bodyS)
             val priv = spinner(pl, "Ancien / assistant", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
-            val serv = spinner(pr, "Pionnier / missionnaire", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
+            val serv = spinner(pr, "Pionnier permanent", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
             val (dl, dr) = colonnes(bodyS)
             val bapt = dateField(dl, "Baptême", o.str("date_bapteme"))
             val naiss = dateField(dr, "Naissance", o.str("date_naissance"))
@@ -1162,7 +1158,7 @@ class MainActivity : AppCompatActivity() {
             cours += r?.optInt("cours_bibliques") ?: 0
             heures += r?.optDouble("heures", 0.0) ?: 0.0
             val cells = listOf(
-                shortMonth(m) + when (serviceDuMois(p, m)) { "pionnier_permanent" -> " · PP"; "pionnier_special" -> " · PS"; "missionnaire" -> " · M"; else -> "" },
+                shortMonth(m) + when (serviceDuMois(p, m)) { "pionnier_permanent" -> " · PP"; else -> "" },
                 if (r == null) (if (m > ref || !book.membreEn(p, m)) "" else "—") else if (participe) "✓" else "✗",
                 if (r != null && r.optInt("cours_bibliques") > 0) r.optInt("cours_bibliques").toString() else "",
                 if (r != null && r.optBoolean("pionnier_auxiliaire")) "✓" else "",
@@ -1190,8 +1186,7 @@ class MainActivity : AppCompatActivity() {
         b.checks(listOf("Homme" to (p.str("sexe") == "M"), "Femme" to (p.str("sexe") == "F")))
         b.checks(listOf("Autre brebis" to (p.str("esperance") != "oint"), "Oint" to (p.str("esperance") == "oint")))
         b.checks(listOf("Ancien" to (p.str("privilege") == "ancien"), "Assistant ministériel" to (p.str("privilege") == "assistant_ministeriel"),
-            "Pionnier permanent" to (p.str("service") == "pionnier_permanent"), "Pionnier spécial" to (p.str("service") == "pionnier_special"),
-            "Missionnaire affecté dans le territoire" to (p.str("service") == "missionnaire")))
+            "Pionnier permanent" to (p.str("service") == "pionnier_permanent")))
         b.space(4f)
         var cours = 0; var heures = 0.0; var part = 0
         val rows = ArrayList<List<String>>()
@@ -1353,7 +1348,7 @@ class MainActivity : AppCompatActivity() {
             if (!permanent) c.addView(aux, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             val hBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(hBox, LinearLayout.LayoutParams(-1, -2))
-            val h = field(hBox, "Heures (pionnier ou missionnaire)", if (o.optDouble("heures", 0.0) == 0.0) "" else fmtNum(o.optDouble("heures")),
+            val h = field(hBox, "Heures (pionnier)", if (o.optDouble("heures", 0.0) == 0.0) "" else fmtNum(o.optDouble("heures")),
                 InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             fun updateH() { hBox.visibility = if (permanent || aux.isChecked) View.VISIBLE else View.GONE }
             updateH()

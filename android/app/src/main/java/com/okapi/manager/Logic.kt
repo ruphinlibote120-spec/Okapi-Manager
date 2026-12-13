@@ -55,8 +55,6 @@ class S1(
     var procFiches: Int = 0, var procCours: Int = 0,
     var auxFiches: Int = 0, var auxCours: Int = 0, var auxHeures: Double = 0.0,
     var permFiches: Int = 0, var permCours: Int = 0, var permHeures: Double = 0.0,
-    var specFiches: Int = 0, var specCours: Int = 0, var specHeures: Double = 0.0,
-    var missFiches: Int = 0, var missCours: Int = 0, var missHeures: Double = 0.0,
     var actifs: Int = 0, var assistanceWeekend: Int? = null
 )
 
@@ -161,8 +159,6 @@ class Book(db: Db) {
                 val cours = r.optInt("cours_bibliques")
                 val h = r.optDouble("heures", 0.0)
                 when (serviceDuMois(p, mois)) {
-                    "missionnaire" -> { o.missFiches++; o.missCours += cours; o.missHeures += h }
-                    "pionnier_special" -> { o.specFiches++; o.specCours += cours; o.specHeures += h }
                     "pionnier_permanent" -> { o.permFiches++; o.permCours += cours; o.permHeures += h }
                     else -> if (r.optBoolean("pionnier_auxiliaire")) {
                         o.auxFiches++; o.auxCours += cours; o.auxHeures += h

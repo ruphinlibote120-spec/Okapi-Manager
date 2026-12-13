@@ -546,7 +546,7 @@ internal fun MainActivity.dessinerS4(b: PdfBuilder, p: JSONObject, mois: String)
     b.checks(listOf("A participé à une forme quelconque du ministère pendant ce mois" to (r != null && book.participe(p.str("id"), mois))))
     b.fields(listOf("Cours bibliques dirigés" to (r?.optInt("cours_bibliques")?.takeIf { it > 0 }?.toString() ?: "")))
     b.checks(listOf("Pionnier auxiliaire (cocher si c'est le cas)" to (r?.optBoolean("pionnier_auxiliaire") == true)))
-    b.fields(listOf("Heures (pionniers et missionnaires)" to (r?.optDouble("heures", 0.0)?.takeIf { it > 0 }?.let { fmtNum(it) } ?: ""),
+    b.fields(listOf("Heures (pionniers)" to (r?.optDouble("heures", 0.0)?.takeIf { it > 0 }?.let { fmtNum(it) } ?: ""),
         "Observations" to (r?.str("remarques") ?: "")))
 }
 
