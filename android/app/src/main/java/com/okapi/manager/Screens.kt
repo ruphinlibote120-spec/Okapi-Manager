@@ -90,8 +90,6 @@ internal fun MainActivity.profilChips(o: JSONObject): List<Triple<String, Int, I
     }
     when (o.str("service")) {
         "pionnier_permanent" -> r.add(Triple("Pionnier permanent", Ui.AMBER_L, Ui.AMBER_T))
-        "pionnier_special" -> r.add(Triple("Pionnier spécial", Ui.AMBER_L, Ui.AMBER_T))
-        "missionnaire" -> r.add(Triple("Missionnaire", Ui.AMBER_L, Ui.AMBER_T))
     }
     if (o.str("statut") == "deplace") r.add(Triple("Déplacé", Ui.SOFT, Ui.GREY))
     if (o.str("statut") == "decede") r.add(Triple("Décédé", Ui.SOFT, Ui.GREY))
@@ -164,8 +162,8 @@ internal fun MainActivity.dashboardScreen() {
         val one = book.s1(m)
         val inactifs = membres.size - one.actifs
         val taux = if (membres.isEmpty()) 0 else participants * 100 / membres.size
-        val cours = one.procCours + one.auxCours + one.permCours + one.specCours + one.missCours
-        val heures = one.auxHeures + one.permHeures + one.specHeures + one.missHeures
+        val cours = one.procCours + one.auxCours + one.permCours
+        val heures = one.auxHeures + one.permHeures
 
         val pctRecus = if (membres.isEmpty()) 0 else remis * 100 / membres.size
         val hero = LinearLayout(this)
@@ -189,7 +187,6 @@ internal fun MainActivity.dashboardScreen() {
         kpi(c, listOf("Ont participé ce mois" to "$participants / ${membres.size}", "Taux de participation" to "$taux %"))
         kpi(c, listOf("Cours bibliques" to "$cours", "Heures (pionniers)" to fmtNum(heures)))
         kpi(c, listOf("Pionniers auxiliaires" to "${one.auxFiches}", "Pionniers permanents" to "${one.permFiches}"))
-        kpi(c, listOf("Pionniers spéciaux" to "${one.specFiches}", "Missionnaires" to "${one.missFiches}"))
         val mw = book.moyenneReunion(m, "weekend")
         val ms = book.moyenneReunion(m, "semaine")
         kpi(c, listOf("Assistance week-end" to (mw?.toString() ?: "—"), "Assistance semaine" to (ms?.toString() ?: "—")))
@@ -205,7 +202,7 @@ internal fun MainActivity.dashboardScreen() {
             BarChart(this, labels, listOf(serie.map { it.participants.toFloat() }), listOf(vert)))
         chartCard(c, "Cours bibliques", "par mois",
             BarChart(this, labels, listOf(serie.map { it.cours.toFloat() }), listOf(brun)))
-        chartCard(c, "Heures de prédication", "pionniers et missionnaires, par mois",
+        chartCard(c, "Heures de prédication", "pionniers, par mois",
             BarChart(this, labels, listOf(serie.map { it.heures.toFloat() }), listOf(sable)))
         chartCard(c, "Assistance moyenne aux réunions", "par mois",
             BarChart(this, labels,
@@ -428,10 +425,6 @@ internal fun MainActivity.s1Screen() {
         kpi(c, listOf("Proclamateurs actifs" to "${o.actifs}", "Assistance moyenne week-end" to (o.assistanceWeekend?.toString() ?: "—")))
         if (o.assistanceWeekend == null) text(c, "Saisissez l'assistance de ce mois dans « Assistance aux réunions ».", 12f, color = grey, top = 4)
 
-        val k = card(c, 12)
-        text(k, "Suivis à part (non comptés dans le tableau)", 14f, true)
-        text(k, "Pionniers spéciaux : ${o.specFiches} fiche(s) · ${o.specCours} cours · ${fmtNum(o.specHeures)} h", 13.5f, top = 6)
-        text(k, "Missionnaires : ${o.missFiches} fiche(s) · ${o.missCours} cours · ${fmtNum(o.missHeures)} h", 13.5f, top = 2)
 
         button(c, "Exporter le S-1 en PDF", true, 14) { avantExport {
             val b = PdfBuilder()
@@ -451,9 +444,6 @@ internal fun MainActivity.s1Screen() {
             b.section("Assemblée")
             b.line("Proclamateurs actifs", "${o.actifs}")
             b.line("Assistance moyenne à la réunion de week-end", o.assistanceWeekend?.toString() ?: "—")
-            b.space(8f)
-            b.section("Suivis à part")
-            b.text("Suivis à part : pionniers spéciaux ${o.specFiches} fiche(s), ${o.specCours} cours, ${fmtNum(o.specHeures)} h ; missionnaires ${o.missFiches} fiche(s), ${o.missCours} cours, ${fmtNum(o.missHeures)} h.")
             sharePdf(b, "S-1 ${Labels.moisLong(moisCourant)}")
         } }
     }

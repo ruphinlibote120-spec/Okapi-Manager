@@ -38,9 +38,7 @@ object Labels {
     )
     val services = linkedMapOf(
         "aucun" to "Aucun",
-        "pionnier_permanent" to "Pionnier permanent",
-        "pionnier_special" to "Pionnier spécial",
-        "missionnaire" to "Missionnaire affecté dans le territoire"
+        "pionnier_permanent" to "Pionnier permanent"
     )
     val esperances = linkedMapOf(
         "autre_brebis" to "Autre brebis",
