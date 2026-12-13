@@ -737,7 +737,6 @@ class MainActivity : AppCompatActivity() {
         "sans_groupe" to "★ Sans groupe",
         "sans_tel" to "★ Sans téléphone",
         "sans_sexe" to "★ Sexe non renseigné",
-        "anniv" to "★ Anniversaire ce mois-ci",
         "baptises" to "Baptisés",
         "non_baptises" to "Non baptisés",
         "anciens" to "Anciens",
@@ -825,7 +824,6 @@ class MainActivity : AppCompatActivity() {
                     "sans_groupe" -> rows.filter { it.str("statut") == "membre" && it.str("groupe_id").isBlank() }
                     "sans_tel" -> rows.filter { it.str("statut") == "membre" && it.str("telephone").isBlank() }
                     "sans_sexe" -> rows.filter { it.str("statut") == "membre" && it.str("sexe").isBlank() }
-                    "anniv" -> rows.filter { it.str("statut") == "membre" && it.str("date_naissance").length == 10 && it.str("date_naissance").substring(5, 7) == ref.substring(5, 7).let { _ -> String.format("%02d", Calendar.getInstance().get(Calendar.MONTH) + 1) } }
                     "baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isNotBlank() }
                     "non_baptises" -> rows.filter { it.str("statut") == "membre" && it.str("date_bapteme").isBlank() }
                     "anciens" -> rows.filter { it.str("statut") == "membre" && it.str("privilege") == "ancien" }
