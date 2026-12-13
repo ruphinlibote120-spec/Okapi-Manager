@@ -17,26 +17,31 @@ import java.util.Calendar
 
 // ====================================================================== éléments communs
 
-internal fun MainActivity.kpi(c: LinearLayout, items: List<Pair<String, String>>) {
+internal fun MainActivity.kpi(
+    c: LinearLayout, items: List<Pair<String, String>>,
+    compact: Boolean = false, top: Int = 10, clicks: Map<Int, () -> Unit> = emptyMap()
+) {
     val row = LinearLayout(this)
     row.orientation = LinearLayout.HORIZONTAL
     val accents = listOf(Ui.G, Ui.AMBER, Ui.BLUE, Ui.G)
+    val gap = if (compact) 8 else 10
     for ((i, pair) in items.withIndex()) {
         val k = LinearLayout(this)
         k.orientation = LinearLayout.VERTICAL
         k.background = bg(Ui.CARD, 16)
         k.elevation = dp(2).toFloat()
-        k.setPadding(dp(14), dp(12), dp(14), dp(12))
+        if (compact) k.setPadding(dp(10), dp(10), dp(8), dp(10)) else k.setPadding(dp(14), dp(12), dp(14), dp(12))
         val bar = View(this); bar.background = bg(accents[(i + items.size) % accents.size], 3)
         k.addView(bar, LinearLayout.LayoutParams(dp(26), dp(4)))
-        k.addView(TextView(this).apply { text = pair.second; textSize = 26f; setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); setTextColor(Ui.INK) },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-        k.addView(TextView(this).apply { text = pair.first; textSize = 12f; setTextColor(Ui.GREY) })
+        k.addView(TextView(this).apply { text = pair.second; textSize = if (compact) 21f else 26f; setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); setTextColor(Ui.INK) },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(if (compact) 6 else 8) })
+        k.addView(TextView(this).apply { text = pair.first; textSize = if (compact) 11f else 12f; setTextColor(Ui.GREY) })
+        clicks[i]?.let { act -> k.setOnClickListener { haptic(k); act() } }
         val lp = LinearLayout.LayoutParams(0, -2, 1f)
-        if (i > 0) lp.leftMargin = dp(10)
+        if (i > 0) lp.leftMargin = dp(gap)
         row.addView(k, lp)
     }
-    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
 }
 
 internal fun MainActivity.chip(p: LinearLayout, label: String, bgc: Int, fg: Int) {
@@ -162,8 +167,6 @@ internal fun MainActivity.dashboardScreen() {
         val one = book.s1(m)
         val inactifs = membres.size - one.actifs
         val taux = if (membres.isEmpty()) 0 else participants * 100 / membres.size
-        val cours = one.procCours + one.auxCours + one.permCours
-        val heures = one.auxHeures + one.permHeures
 
         val pctRecus = if (membres.isEmpty()) 0 else remis * 100 / membres.size
         val hero = LinearLayout(this)
@@ -183,14 +186,19 @@ internal fun MainActivity.dashboardScreen() {
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
         hero.addView(hc, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
         c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        kpi(c, listOf("Proclamateurs actifs" to "${one.actifs}", "Inactifs (6 mois)" to "$inactifs"))
-        kpi(c, listOf("Ont participé ce mois" to "$participants / ${membres.size}", "Taux de participation" to "$taux %"))
-        kpi(c, listOf("Cours bibliques" to "$cours", "Heures (pionniers)" to fmtNum(heures)))
-        kpi(c, listOf("Pionniers auxiliaires" to "${one.auxFiches}", "Pionniers permanents" to "${one.permFiches}"))
+        text(c, "Effectifs", 13f, true, Ui.G, 16)
+        kpi(c, listOf("Actifs" to "${one.actifs}", "Inactifs (6 mois)" to "$inactifs", "Participation" to "$taux %"), true, 6)
+        text(c, "Proclamateurs", 13f, true, Ui.G, 14)
+        kpi(c, listOf("Fiches" to "${one.procFiches}", "Heures" to "—", "Cours bibliques" to "${one.procCours}"), true, 6)
+        text(c, "Pionniers auxiliaires", 13f, true, Ui.G, 14)
+        kpi(c, listOf("Fiches" to "${one.auxFiches}", "Heures" to fmtNum(one.auxHeures), "Cours bibliques" to "${one.auxCours}"), true, 6)
+        text(c, "Pionniers permanents", 13f, true, Ui.G, 14)
+        kpi(c, listOf("Fiches" to "${one.permFiches}", "Heures" to fmtNum(one.permHeures), "Cours bibliques" to "${one.permCours}"), true, 6)
         val mw = book.moyenneReunion(m, "weekend")
         val ms = book.moyenneReunion(m, "semaine")
-        kpi(c, listOf("Assistance week-end" to (mw?.toString() ?: "—"), "Assistance semaine" to (ms?.toString() ?: "—")))
-        kpi(c, listOf("Rapports manquants" to "${membres.size - remis}", "Rapports enregistrés" to "$remis"))
+        text(c, "Assistance aux réunions", 13f, true, Ui.G, 14)
+        kpi(c, listOf("Week-end" to (mw?.toString() ?: "—"), "Semaine" to (ms?.toString() ?: "—"), "Saisir" to "+"), true, 6,
+            mapOf(2 to { reunionsScreen() }))
 
         val serie = book.serie(start)
         val labels = serie.map { shortMonth(it.mois) }
