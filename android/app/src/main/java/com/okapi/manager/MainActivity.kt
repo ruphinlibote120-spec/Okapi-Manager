@@ -90,6 +90,9 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "Graphique des heures sur la fiche, détection et fusion des doublons.",
         "Petites animations, message « Enregistré » et écrans vides illustrés."
     ),
+    17 to listOf(
+        "Nouvelle icône de l'application : un okapi de face, sans texte, sur fond bleu (version monochrome pour les icônes thématiques d'Android 13 et plus)."
+    ),
     16 to listOf(
         "Tableau de bord, « Ce mois » : trois cartes par ligne, une ligne par catégorie (proclamateurs, pionniers auxiliaires, pionniers permanents) avec le nombre de fiches, les heures et les cours bibliques, comme dans le S-1.",
         "Assistance aux réunions : week-end et semaine côte à côte, avec un raccourci pour la saisir."
