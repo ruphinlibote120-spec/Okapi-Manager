@@ -43,8 +43,8 @@ Deno.serve(async (req) => {
     if (error && error.code !== "23505") return json({ error: "Enregistrement impossible" }, 500);
   }
 
-  const { data, error } = await db.from("cle_signature").select("keystore,mot_de_passe").eq("id", 1).maybeSingle();
+  const { data, error } = await db.from("cle_signature").select("keystore,mot_de_passe").eq("id", 1).limit(1);
   if (error) return json({ error: "Lecture impossible" }, 500);
-  if (!data) return json({ error: "Aucune clé" }, 404);
-  return json(data);
+  if (!data || data.length === 0) return json({ error: "Aucune clé" }, 404);
+  return json(data[0]);
 });
