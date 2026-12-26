@@ -78,3 +78,9 @@ begin
   raise exception 'Saisissez ce code sur l''écran de connexion, avec votre nom complet.';
 end $$;
 revoke execute on function okapi.creer_invitation(uuid, text, integer, uuid) from authenticated;
+
+-- 3) Synchronisation : le schéma de l'application doit être exposé par l'API (sinon 406 « Invalid schema »).
+--    Retour arrière : alter role authenticator reset pgrst.db_schemas;
+alter role authenticator set pgrst.db_schemas = 'public, graphql_public, okapi';
+notify pgrst, 'reload config';
+notify pgrst, 'reload schema';

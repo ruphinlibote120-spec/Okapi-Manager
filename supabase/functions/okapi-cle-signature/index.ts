@@ -44,7 +44,10 @@ Deno.serve(async (req) => {
   }
 
   const { data, error } = await db.from("cle_signature").select("keystore,mot_de_passe").eq("id", 1).limit(1);
-  if (error) return json({ error: "Lecture impossible" }, 500);
+  if (error) {
+    console.error("Lecture de la clé :", error.code, error.message);
+    return json({ error: "Lecture impossible" }, 500);
+  }
   if (!data || data.length === 0) return json({ error: "Aucune clé" }, 404);
   return json(data[0]);
 });
