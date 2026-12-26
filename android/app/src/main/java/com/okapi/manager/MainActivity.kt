@@ -45,6 +45,12 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
+    26 to listOf(
+        "Sauvegardes dans le cloud réparées.",
+        "Synchronisation : une modification refusée ne bloque plus les autres, et elle est signalée dans Réglages.",
+        "Code d'accès personnel : choisissez la personne qui le recevra, lui seul peut l'utiliser avec son nom.",
+        "Sécurité : l'application est signée avec une nouvelle clé secrète."
+    ),
     23 to listOf(
         "Assistance aux réunions : chaque semaine, deux saisies obligatoires (réunion de semaine et de week-end), avec un rappel qui ne peut pas être désactivé.",
         "Semaine particulière (Mémorial, assemblée régionale ou de circonscription) : une seule saisie, ou aucune, est alors acceptée.",
