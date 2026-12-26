@@ -889,7 +889,7 @@ class MainActivity : AppCompatActivity() {
                     "age" -> listOf("" to rows.sortedWith(compareBy({ it.str("date_naissance").ifBlank { "9999" } }, { cleTri(it) })))
                     else -> rows.sortedBy { cleTri(it) }.groupBy { it.str("nom").take(1).uppercase().ifBlank { "#" } }.toList()
                 }
-                text(listBox, "${rows.size} résultat(s)", 12f, color = grey, top = 10)
+                text(listBox, "${rows.size} résultat(s) · ${filtres[fStatut]}" + (if (fGroupe.isNotEmpty()) " · ${groupName(fGroupe)}" else ""), 12f, color = grey, top = 10)
                 if (rows.isEmpty()) vide(listBox, "👤", "Aucun proclamateur", "Changez le filtre ou la recherche, ou ajoutez-en un.")
                 for ((titre, liste) in sections) {
                     if (titre.isNotBlank()) {
