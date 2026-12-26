@@ -45,6 +45,12 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
+    29 to listOf(
+        "Nouvelle interface : accueil en tableau de bord, barre du bas plus claire, fiches en cartes et textes plus grands.",
+        "Proclamateurs : les filtres sont rangés sous le bouton « Filtrer et trier ».",
+        "Rapports : onglets « À saisir », « Reçus » et « Tous ».",
+        "Mode sombre sur fond noir."
+    ),
     26 to listOf(
         "Sauvegardes dans le cloud réparées.",
         "Synchronisation : une modification refusée ne bloque plus les autres, et elle est signalée dans Réglages.",
