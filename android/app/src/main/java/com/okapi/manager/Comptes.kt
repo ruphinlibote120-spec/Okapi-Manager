@@ -163,3 +163,17 @@ fun ecrireMontant(c: Long): String {
     val dec = if (a % 100 == 0L) "" else "," + (a % 100).toString().padStart(2, '0')
     return (if (c < 0) "-" else "") + entier + dec
 }
+
+/** Dépenses de l'assemblée du mois (ligne [e] du S-30) sans les versements d'excédent. */
+fun depensesCourantes(depart: Soldes, ops: List<Op>, mois: String): Long {
+    val r = s30(depart, ops, mois)
+    return r.e - (r.depenses["excedent"] ?: 0L)
+}
+
+/** Fourchette du solde maximal : 2 à 3 fois la dépense mensuelle moyenne, ajustement annuel compris. */
+fun soldeMaximal(mensuelles: List<Long>, ajustementAnnuel: Long): Pair<Long, Long> {
+    val douze = mensuelles.takeLast(12)
+    if (douze.isEmpty()) return 0L to 0L
+    val moyenne = douze.sum() / douze.size + ajustementAnnuel / 12
+    return 2 * moyenne to 3 * moyenne
+}

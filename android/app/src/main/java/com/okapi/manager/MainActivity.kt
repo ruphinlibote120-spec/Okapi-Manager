@@ -45,6 +45,10 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
+    22 to listOf(
+        "Comptes : calcul du solde maximal et document à signer, accord du détenteur de la caisse, passation entre le détenteur et son suppléant.",
+        "Comptes : photos des accusés de réception et des factures, contrôle du plafond des dépenses."
+    ),
     21 to listOf(
         "Nouveau : Comptes de l'assemblée (accueil ou Documents) : justificatifs S-24, feuille S-26, fin de mois et TO-62, rapport S-30, audit S-25c, historique.",
         "Réglages des comptes : préposé aux comptes, détenteur de la caisse, suppléant, auditeur, résolution mensuelle, soldes de départ."

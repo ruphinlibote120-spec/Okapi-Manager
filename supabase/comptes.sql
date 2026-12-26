@@ -82,3 +82,23 @@ grant execute on function okapi.acces_comptes(uuid) to authenticated;
 create trigger a_proteger before update on okapi.comptes for each row execute function okapi.comptes_proteger();
 create trigger t_touch before insert or update on okapi.comptes for each row execute function okapi.touch();
 create trigger z_archiver after insert or update on okapi.comptes for each row execute function okapi.comptes_archiver();
+
+-- Pièces jointes (photos des accusés de réception, factures) : table à part pour ne pas alourdir les écritures.
+create table okapi.comptes_pieces (
+  id uuid primary key,
+  assemblee_id uuid not null references okapi.assemblees(id) on delete cascade,
+  date_ref date not null,
+  donnees jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  updated_by uuid,
+  deleted_at timestamptz
+);
+create index comptes_pieces_sync on okapi.comptes_pieces (assemblee_id, updated_at);
+alter table okapi.comptes_pieces enable row level security;
+revoke all on okapi.comptes_pieces from anon, authenticated;
+grant select, insert, update on okapi.comptes_pieces to authenticated;
+grant all on okapi.comptes_pieces to service_role;
+create policy comptes_pieces_lire on okapi.comptes_pieces for select to authenticated using ((select okapi.acces_comptes(assemblee_id)));
+create policy comptes_pieces_ajouter on okapi.comptes_pieces for insert to authenticated with check ((select okapi.acces_comptes(assemblee_id)));
+create policy comptes_pieces_modifier on okapi.comptes_pieces for update to authenticated using ((select okapi.acces_comptes(assemblee_id))) with check ((select okapi.acces_comptes(assemblee_id)));
+create trigger t_touch before insert or update on okapi.comptes_pieces for each row execute function okapi.touch();
