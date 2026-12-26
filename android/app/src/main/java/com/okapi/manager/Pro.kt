@@ -68,7 +68,7 @@ internal fun clairErreur(m: String?): String {
 
 private fun MainActivity.contenuSauvegarde(): Pair<JSONObject, Int> {
     val tables = JSONObject(); var nb = 0
-    for (t in Db.TABLES) {
+    for (t in Db.TABLES - "comptes_pieces") {
         val arr = JSONArray()
         for (o in db.all(t)) { val c = JSONObject(o.toString()); c.remove("photo"); arr.put(c); nb++ }
         tables.put(t, arr)
@@ -142,7 +142,7 @@ private fun MainActivity.restaurer(id: String) {
             val tables = api.select("sauvegardes", "select=contenu&id=eq.$id").getJSONObject(0).getJSONObject("contenu")
             var changes = 0
             // Les comptes ne sont jamais restaurés : ils ont leur propre historique et ne s'effacent pas.
-            for (t in Db.TABLES - "comptes") {
+            for (t in Db.TABLES - "comptes" - "comptes_pieces") {
                 val arr = tables.optJSONArray(t) ?: JSONArray()
                 val snap = HashSet<String>()
                 for (i in 0 until arr.length()) {

@@ -74,6 +74,13 @@ fun main() {
     eq("auditeur préposé", true, erreurRoles("p", "d", "", "p", "sec", null) != null)
     eq("auditeur deux fois", true, erreurRoles("p", "d", "", "a", "sec", "a") != null)
 
+    // Solde maximal (S-27c, paragraphe 10) : entre 2 et 3 fois la dépense mensuelle moyenne.
+    eq("max 12 mois", m("200000") to m("300000"), soldeMaximal(List(12) { m("100000") }, 0))
+    eq("max 6 mois + hausse", m("220000") to m("330000"), soldeMaximal(List(6) { m("100000") }, m("120000")))
+    eq("max 13 mois : les 12 derniers", m("200000") to m("300000"), soldeMaximal(listOf(m("900000")) + List(12) { m("100000") }, 0))
+    eq("max sans historique", 0L to 0L, soldeMaximal(emptyList(), 0))
+    eq("dépenses courantes sans excédent", m("500.20"), depensesCourantes(depart, ops, "20XX-03"))
+
     println(if (echecs == 0) "OK : tous les calculs sont justes" else "$echecs échec(s)")
     if (echecs > 0) kotlin.system.exitProcess(1)
 }

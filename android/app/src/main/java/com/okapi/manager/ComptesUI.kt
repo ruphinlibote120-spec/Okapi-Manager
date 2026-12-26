@@ -112,6 +112,27 @@ private fun aujourdhui(): String = java.time.LocalDate.now().toString()
 
 // ------------------------------------------------------------------ aides d'interface
 
+private fun apres(f: () -> Unit) = object : android.text.TextWatcher {
+    override fun afterTextChanged(x: android.text.Editable?) = f()
+    override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, d: Int) {}
+    override fun onTextChanged(x: CharSequence?, a: Int, b: Int, d: Int) {}
+}
+
+/** Dépenses courantes (FC) des mois terminés, du plus ancien au plus récent (12 au plus). */
+private fun MainActivity.depensesMensuelles(): List<Long> {
+    val debut = moisDepart()
+    if (debut.isBlank()) return emptyList()
+    val ops = operations("CDF")
+    var m = java.time.YearMonth.parse(debut)
+    val courant = java.time.YearMonth.now()
+    val out = ArrayList<Long>()
+    while (m < courant) {
+        out.add(depensesCourantes(depart("CDF"), ops, m.toString()))
+        m = m.plusMonths(1)
+    }
+    return out.takeLast(12)
+}
+
 private fun MainActivity.montantField(p: LinearLayout, hint: String, c: Long = 0): EditText {
     val et = field(p, hint, if (c == 0L) "" else ecrireMontant(c), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
     et.keyListener = DigitsKeyListener.getInstance("0123456789,. -")
@@ -161,6 +182,8 @@ private fun MainActivity.ecranComptes(titre: String, back: () -> Unit, refaire: 
         else build(c)
     }
 }
+
+internal fun MainActivity.soldeCaisse(dev: String, mois: String): Long = soldesFin(depart(dev), operations(dev), mois).caisse
 
 // ------------------------------------------------------------------ accueil des comptes
 
@@ -218,6 +241,7 @@ private fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRAND
         var ref: EditText? = null
         var approuve: CheckBox? = null
         var soldee: CheckBox? = null
+        var resolutionBox: CheckBox? = null
 
         when (type) {
             OFFRANDE -> {
@@ -247,6 +271,15 @@ private fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRAND
                 val code = choix(zone, "Code (secrétaire)", CODES, maxOf(0, CODES.indexOf(ancien?.lignes?.firstOrNull()?.code ?: "E")))
                 approuve = CheckBox(this).apply { text = "Approuvé par le coordinateur (initiales sur le justificatif)"; isChecked = d.optBoolean("approuve") }
                 zone.addView(approuve)
+                val limite = reglagesComptes().optLong("plafond")
+                val resolution = CheckBox(this).apply { text = "Résolution de l'assemblée adoptée (dépense au-dessus du plafond)"; isChecked = d.optBoolean("resolution") }
+                zone.addView(resolution)
+                fun voirPlafond() {
+                    val v = lireMontant(mt.text.toString()) ?: 0L
+                    resolution.visibility = if (devise == "CDF" && limite > 0 && v > limite && natures[nat.selectedItemPosition] != "renovation") View.VISIBLE else View.GONE
+                }
+                mt.addTextChangedListener(apres { voirPlafond() }); voirPlafond()
+                resolutionBox = resolution
                 lire = {
                     montant(mt)?.let { v ->
                         val n = natures[nat.selectedItemPosition]
@@ -322,17 +355,23 @@ private fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRAND
                 ref?.let { n.put("reference", it.text.toString().trim()) }
                 approuve?.let { n.put("approuve", it.isChecked) }
                 soldee?.let { n.put("soldee", it.isChecked) }
+                resolutionBox?.let { n.put("resolution", it.isChecked) }
                 enregistrerCompte(id ?: newId(), "operation", jourOp, n)
                 moisCourant = "$m-01"
                 ok()
                 retour()
             }
-            if (approuve != null && !approuve!!.isChecked) confirm("Le coordinateur n'a pas encore approuvé cette dépense. Enregistrer quand même ?", "Enregistrer") { suite() }
+            val plafondFixe = reglagesComptes().optLong("plafond")
+            val auDessus = type == PAIEMENT && devise == "CDF" && plafondFixe > 0 && total > plafondFixe &&
+                lignes.none { it.nature == "renovation" } && resolutionBox?.isChecked != true
+            if (auDessus) confirm("Cette dépense dépasse le plafond et il n'y a pas de résolution de l'assemblée. Enregistrer quand même ?", "Enregistrer") { suite() }
+            else if (approuve != null && !approuve!!.isChecked) confirm("Le coordinateur n'a pas encore approuvé cette dépense. Enregistrer quand même ?", "Enregistrer") { suite() }
             else suite()
         }
         if (row == null || !moisClos(ancien!!.mois)) setAction("Enregistrer") { enregistrer() }
         if (row != null) {
             button(c, "Exporter le justificatif (S-24) en PDF", false, 12) { exporterS24(ancien!!, d) }
+            blocPieces(c, ancien!!.mois, ancien.id) { operationScreen(id, typeInit, retour) }
             if (!moisClos(ancien!!.mois)) button(c, "Supprimer cette opération", false, 6) {
                 confirm("Supprimer cette opération ? Elle restera dans le journal.", "Supprimer") {
                     enregistrerCompte(row.getString("id"), "operation", ancien.date, d, true)
@@ -447,11 +486,7 @@ private fun MainActivity.finMoisScreen() {
             verdict.text = if (ecart == 0L) "✓ Aucun écart" else if (ecart < 0) "Il manque ${ecrireMontant(-ecart)} ${symbole()}" else "Il y a ${ecrireMontant(ecart)} ${symbole()} de trop"
             verdict.setTextColor(if (ecart == 0L) Ui.BLUE else Ui.RED)
         }
-        val veille = object : android.text.TextWatcher {
-            override fun afterTextChanged(x: android.text.Editable?) = verifier()
-            override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun onTextChanged(x: CharSequence?, a: Int, b: Int, d: Int) {}
-        }
+        val veille = apres { verifier() }
         especes.addTextChangedListener(veille); nonCompta.addTextChangedListener(veille); verifier()
 
         val t = to62(ops, m)
@@ -489,6 +524,8 @@ private fun MainActivity.finMoisScreen() {
             if (!clos) sauver(false)
             val b = PdfBuilder(); pdfTo62(b, m); sharePdf(b, "TO-62 ${nomMois(m)} ${symbole()}")
         }
+        blocPieces(c, m, "") { finMoisScreen() }
+        button(c, "Passation de la caisse (détenteur ⇄ suppléant)", false, 12) { passationScreen() }
         if (clos) text(c, "Mois clôturé : il ne change plus. Une erreur se corrige par une régularisation.", 13f, color = grey, top = 10)
         else button(c, "Valider la fin du mois", true, 8) {
             val pb = ArrayList<String>()
@@ -544,6 +581,12 @@ private fun MainActivity.s30Screen() {
         ligneMontant(k, "Total en fin de mois [i]", ecrireMontant(r.i), true)
         ligneMontant(k, "Dépenses importantes à venir [j]", ecrireMontant(r.j))
         ligneMontant(k, "Solde disponible [k]", ecrireMontant(r.k), true)
+        val maximum = reglagesComptes().optLong("solde_max")
+        if (devise == "CDF" && maximum > 0) {
+            val trois = (0L..2L).map { java.time.YearMonth.parse(m).minusMonths(it).toString() }
+            if (moisDepart().isNotBlank() && trois.all { it >= moisDepart() && s30(depart(), operations(), it, total(avenir(it))).k > maximum })
+                text(k, "Au-dessus du solde maximal (${ecrireMontant(maximum)} FC) depuis 3 mois : le secrétaire peut proposer un versement de l'excédent.", 13f, color = Ui.RED, top = 8)
+        }
 
         val v = card(c, 12)
         text(v, "Dépenses importantes à venir", 16f, true)
@@ -629,6 +672,16 @@ private fun MainActivity.calculees(mois: List<String>): Map<Int, String> {
         }
     }
     if (comptes.isNotEmpty()) out[12] = oui(comptes.all { it })
+    val limite = reglagesComptes().optLong("plafond")
+    if (limite <= 0) out[6] = "SO" else {
+        val grosses = db.all("comptes").filter { it.optString("type") == "operation" && it.optString("date_ref").take(7) in mois }
+            .filter {
+                val x = it.getJSONObject("donnees")
+                val o = versOp(it)
+                x.optString("devise") == "CDF" && o.type == PAIEMENT && o.total > limite && o.lignes.none { l -> l.nature == "renovation" }
+            }
+        out[6] = if (grosses.isEmpty()) "SO" else oui(grosses.all { it.getJSONObject("donnees").optBoolean("resolution") })
+    }
     return out
 }
 
@@ -773,7 +826,20 @@ private fun MainActivity.reglagesComptesScreen() {
         text(lim, "Limites", 16f, true)
         val max = montantField(lim, "Solde maximal (FC)", r.optLong("solde_max"))
         val plafond = montantField(lim, "Plafond des dépenses non courantes (FC)", r.optLong("plafond"))
-        text(lim, "Le S-27c demande un solde maximal égal à 2 ou 3 mois de dépenses moyennes.", 12f, color = grey, top = 2)
+        val prevues = montantField(lim, "Hausse (ou baisse, avec -) des dépenses prévue sur un an (FC)", r.optLong("ajustement"))
+        val calcul = text(lim, "", 13f, top = 6)
+        val historiques = depensesMensuelles()
+        fun recalculer() {
+            val (bas, haut) = soldeMaximal(historiques, lireMontant(prevues.text.toString()) ?: 0L)
+            calcul.text = if (historiques.isEmpty()) "Le calcul apparaîtra après le premier mois de dépenses."
+            else "Entre ${ecrireMontant(bas)} et ${ecrireMontant(haut)} FC (moyenne de ${historiques.size} mois). Le collège choisit."
+        }
+        prevues.addTextChangedListener(apres { recalculer() }); recalculer()
+        button(lim, "Document du solde maximal (PDF à signer)", false, 8) {
+            val v = lireMontant(max.text.toString()) ?: 0L
+            if (v <= 0) toast("Saisissez d'abord le solde maximal choisi.") else exporterSoldeMaximal(v)
+        }
+        button(lim, "Accord du détenteur de la caisse (PDF à signer)", false, 6) { exporterAccord(detenteur(), suppleant()) }
 
         val dep = card(c, 12)
         text(dep, "Soldes de départ", 16f, true)
@@ -792,7 +858,7 @@ private fun MainActivity.reglagesComptesScreen() {
         }
 
         if (!editer) {
-            max.isEnabled = false; plafond.isEnabled = false
+            max.isEnabled = false; plafond.isEnabled = false; prevues.isEnabled = false
             champs.forEach { it.second.isEnabled = false; it.third.isEnabled = false }
             text(c, "Seuls l'administrateur et le secrétaire modifient ces réglages.", 13f, color = grey, top = 10)
         } else setAction("Enregistrer") {
@@ -804,6 +870,7 @@ private fun MainActivity.reglagesComptesScreen() {
             val vPlafond = montant(plafond) ?: return@setAction
             r.put("prepose", prepose()).put("detenteur", detenteur()).put("suppleant", suppleant())
                 .put("auditeur", auditeur()).put("secretaire", secretaire()).put("solde_max", vMax).put("plafond", vPlafond)
+                .put("ajustement", montant(prevues, true) ?: return@setAction)
             val resolutions = r.optJSONObject("resolutions") ?: JSONObject()
             if (resol != null) {
                 val v = montant(resol) ?: return@setAction
@@ -846,6 +913,8 @@ private fun MainActivity.exporterS24(o: Op, d: JSONObject) {
     if (benef.isNotBlank()) b.line("Bénéficiaire", benef)
     if (o.reference.isNotBlank()) b.line("Référence", o.reference)
     b.signatures("Rempli par : ${d.optString("rempli_par")}", "Vérifié par : ${d.optString("verifie_par")}")
+    if (o.type == REGULARISATION) b.signatures("Secrétaire", "Coordinateur du collège des anciens")
+    if (o.type == REGULARISATION) b.signatures("Préposé aux comptes", "")
     if (o.type == PAIEMENT) b.signatures("Approbation du coordinateur (initiales)", "")
     sharePdf(b, "S-24 ${o.date} ${TYPES[o.type]}")
 }

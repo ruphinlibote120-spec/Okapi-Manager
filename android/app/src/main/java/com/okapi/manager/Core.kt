@@ -124,9 +124,9 @@ fun sameRow(a: JSONObject, b: JSONObject): Boolean {
     }
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 4) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 5) {
     companion object {
-        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "comptes")
+        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "comptes", "comptes_pieces")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -415,7 +415,9 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
         // Comptes : la clôture d'un mois part après ses opérations, sinon le serveur refuserait leurs dernières modifications.
         val rows = db.dirtyRows(t).sortedBy { it.optString("type") == "mois" }
         if (rows.isEmpty()) return
-        for (chunk in rows.chunked(100)) {
+        // Les pièces jointes sont lourdes : petits paquets.
+        val lot = if (t == "comptes_pieces") 5 else 100
+        for (chunk in rows.chunked(lot)) {
             val remote = HashMap<String, JSONObject>()
             val ids = chunk.joinToString(",") { it.getString("id") }
             val got = api.select(t, "select=*&id=in.($ids)")
@@ -442,7 +444,8 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
     private fun pull(t: String) {
         while (true) {
             val cur = s.cursor(t)
-            var q = "select=*&assemblee_id=eq.${s.assembleeId}&order=updated_at.asc&limit=1000"
+            val page = if (t == "comptes_pieces") 10 else 1000
+            var q = "select=*&assemblee_id=eq.${s.assembleeId}&order=updated_at.asc&limit=$page"
             if (cur.isNotEmpty()) q += "&updated_at=gt.${api.enc(cur)}"
             val rows = api.select(t, q)
             var max = cur
@@ -453,7 +456,7 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
                 if (u > max) max = u
             }
             if (max != cur) s.setCursor(t, max)
-            if (rows.length() < 1000) break
+            if (rows.length() < page) break
         }
     }
 }
