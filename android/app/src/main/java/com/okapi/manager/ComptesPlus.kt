@@ -73,6 +73,7 @@ internal fun MainActivity.blocPieces(c: LinearLayout, mois: String, operationId:
                 else {
                     val d = JSONObject().put("mois", mois).put("operation", operationId).put("legende", texte)
                         .put("ajoute_le", java.time.LocalDate.now().toString()).put("image", image)
+                    legende.setText("")
                     enregistrerPiece(JSONObject().put("id", newId()).put("assemblee_id", s.assembleeId).put("date_ref", "$mois-01")
                         .put("donnees", d).put("deleted_at", JSONObject.NULL))
                     ok("✓ Photo jointe"); refaire()
@@ -177,7 +178,7 @@ internal fun MainActivity.passationScreen() {
             val row = db.get("comptes", idMois) ?: JSONObject().put("id", idMois)
             row.put("assemblee_id", s.assembleeId).put("type", "mois").put("date_ref", "$m-01").put("donnees", n).put("deleted_at", JSONObject.NULL)
             db.save("comptes", row, true); syncSoon()
-            ok(); pdfPassation(p); passationScreen()
+            brouillons.enregistre(); ok(); pdfPassation(p); passationScreen()
         }
         for (i in anciennes.length() - 1 downTo 0) {
             val p = anciennes.getJSONObject(i)
@@ -186,5 +187,6 @@ internal fun MainActivity.passationScreen() {
             text(k, "Toucher pour réimprimer", 12f, color = grey, top = 2)
             k.setOnClickListener { pdfPassation(p) }
         }
+        brouillons.garder("passation", route("passation"), c, nouveau = true)
     }
 }

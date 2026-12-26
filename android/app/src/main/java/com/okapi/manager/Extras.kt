@@ -64,7 +64,7 @@ internal fun MainActivity.choisirPhoto(done: (String?) -> Unit) {
     try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 71) } catch (_: Exception) { toast("Aucune application de photos.") }
 }
 
-internal fun MainActivity.blocPhoto(c: LinearLayout, o: JSONObject) {
+internal fun MainActivity.blocPhoto(c: LinearLayout, o: JSONObject): Saisie {
     val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
     val av = TextView(this).apply { gravity = Gravity.CENTER; textSize = 22f; setTextColor(Color.WHITE) }
     fun draw() {
@@ -78,15 +78,19 @@ internal fun MainActivity.blocPhoto(c: LinearLayout, o: JSONObject) {
     val ajout = TextView(this).apply { text = if (Photos.bitmap(o) == null) "Ajouter une photo" else "Changer la photo"; textSize = 14f; setTextColor(Ui.G); setTypeface(null, Typeface.BOLD); setPadding(0, dp(6), 0, dp(6)) }
     ajout.setOnClickListener {
         choisirPhoto { b64 ->
-            if (b64 != null) { o.put("photo", b64); draw(); ajout.text = "Changer la photo"; toast("Photo choisie : touchez Enregistrer.") }
+            if (b64 != null) { o.put("photo", b64); draw(); ajout.text = "Changer la photo"; toast("Photo choisie : touchez Enregistrer."); brouillons.capturer() }
         }
     }
     col.addView(ajout)
     val retire = TextView(this).apply { text = "Retirer la photo"; textSize = 13f; setTextColor(Ui.GREY); setPadding(0, dp(4), 0, dp(4)) }
-    retire.setOnClickListener { o.put("photo", JSONObject.NULL); draw(); ajout.text = "Ajouter une photo" }
+    retire.setOnClickListener { o.put("photo", JSONObject.NULL); draw(); ajout.text = "Ajouter une photo"; brouillons.capturer() }
     col.addView(retire)
     row.addView(col)
     c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    return Saisie("photo", { o.str("photo") }) { v ->
+        o.put("photo", if (v.isEmpty()) JSONObject.NULL else v); draw()
+        ajout.text = if (v.isEmpty()) "Ajouter une photo" else "Changer la photo"
+    }
 }
 
 /** Message d'état vide, centré, avec un grand symbole. */

@@ -45,6 +45,11 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
+    31 to listOf(
+        "Une saisie non enregistrée est gardée sur le téléphone : elle revient à la réouverture de l'application.",
+        "Tourner l'écran n'efface plus rien.",
+        "La saisie gardée s'efface dès que vous touchez « Enregistrer », ou avec « Effacer cette saisie »."
+    ),
     29 to listOf(
         "Nouvelle interface : accueil en tableau de bord, barre du bas plus claire, fiches en cartes et textes plus grands.",
         "Proclamateurs : les filtres sont rangés sous le bouton « Filtrer et trier ».",
@@ -220,6 +225,7 @@ class MainActivity : AppCompatActivity() {
     private val navPills = ArrayList<android.widget.FrameLayout>()
     private lateinit var logoView: android.widget.ImageView
     internal var tab = 0
+    internal lateinit var brouillons: Brouillons
 
     internal var backAction: (() -> Unit)? = null
     internal var again: (() -> Unit)? = null
@@ -249,6 +255,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 5)
         Ui.apply((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
         s = Session(this)
+        brouillons = Brouillons(this)
         db = Db(this)
         api = Api(s)
         sync = Sync(db, s, api)
@@ -348,6 +355,11 @@ class MainActivity : AppCompatActivity() {
         checkUpdate()
     }
 
+    override fun onPause() {
+        if (::brouillons.isInitialized) brouillons.capturer()
+        super.onPause()
+    }
+
     internal fun goBack() {
         val b = backAction
         if (b != null) b() else finish()
@@ -359,7 +371,8 @@ class MainActivity : AppCompatActivity() {
             s.assembleeId.isEmpty() -> afterLogin()
             else -> {
                 home()
-                if (intent?.getStringExtra("ecran") == "assistance") { intent.removeExtra("ecran"); reunionsScreen() } else dialogueAssistance()
+                if (intent?.getStringExtra("ecran") == "assistance") { intent.removeExtra("ecran"); reunionsScreen() }
+                else { rouvrirSaisie(); dialogueAssistance() }
                 showNotesIfNeeded()
             }
         }
@@ -387,6 +400,7 @@ class MainActivity : AppCompatActivity() {
         backView.visibility = if (back != null && !racine) View.VISIBLE else View.GONE
         backAction = back
         again = refresh
+        brouillons.quitterEcran()
         content.removeAllViews()
         actionView.visibility = View.GONE
         build(content)
@@ -680,6 +694,7 @@ class MainActivity : AppCompatActivity() {
         confirm(msg, "Se déconnecter") {
             val seen = s.seenNotes
             db.wipe()
+            brouillons.toutEffacer()
             s.clear()
             s.seenNotes = seen
             authScreen()
@@ -707,7 +722,7 @@ class MainActivity : AppCompatActivity() {
                 syncView.text = "⟳"
                 syncMessage = err
                 if (gone) {
-                    db.wipe(); s.assembleeId = ""; s.role = ""
+                    db.wipe(); brouillons.toutEffacer(); s.assembleeId = ""; s.role = ""
                     for (t in Db.TABLES) s.setCursor(t, "")
                     toast("Vous n'appartenez plus à cette assemblée.")
                     route()
@@ -969,7 +984,7 @@ class MainActivity : AppCompatActivity() {
             }
             // --- identité
             val bodyI = section(c, "Identité", "", true)
-            if (!ro) blocPhoto(bodyI, o)
+            val photo = if (!ro) blocPhoto(bodyI, o) else null
             val nom = field(bodyI, "Nom *", o.str("nom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val (cl, cr) = colonnes(bodyI)
             val postnom = field(cl, "Postnom", o.str("postnom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
@@ -1097,6 +1112,7 @@ class MainActivity : AppCompatActivity() {
                     o.put("prive_liberte", prive.isChecked); o.put("isole", isole.isChecked)
                     put("notes", notes.text.toString())
                     db.save("proclamateurs", o, true)
+                    brouillons.enregistre()
                     syncSoon()
                     ok()
                     listScreen()
@@ -1110,10 +1126,16 @@ class MainActivity : AppCompatActivity() {
                     confirm("Supprimer ${nomComplet(o)} ? Ses rapports ne seront plus affichés.", "Supprimer") {
                         o.put("deleted_at", nowIso())
                         db.save("proclamateurs", o, true)
+                        brouillons.enregistre()
                         syncSoon()
                         listScreen()
                     }
                 }
+            }
+            if (!ro) {
+                val id0 = if (existing == null) null else o.str("id")
+                brouillons.garder("fiche:${id0 ?: "nouveau"}", route("fiche", "id" to id0), c, nouveau = existing == null,
+                    autres = listOfNotNull(photo))
             }
         }
     }
@@ -1148,6 +1170,7 @@ class MainActivity : AppCompatActivity() {
         k.addView(head)
         val body = LinearLayout(this); body.orientation = LinearLayout.VERTICAL
         body.visibility = if (ouvert) View.VISIBLE else View.GONE
+        body.setTag(R.id.fleche_section, arrow)
         k.addView(body)
         head.setOnClickListener {
             val on = body.visibility != View.VISIBLE
@@ -1319,7 +1342,7 @@ class MainActivity : AppCompatActivity() {
         quickStep(q, 0)
     }
 
-    private fun quickStep(q: List<String>, i: Int) {
+    internal fun quickStep(q: List<String>, i: Int) {
         if (i >= q.size) { ok("✓ Tous les rapports sont saisis"); rapportsScreen(); return }
         rapportEdit(q[i], moisCourant, { rapportsScreen() }, { quickStep(q, i + 1) }, "Saisie rapide · ${i + 1} sur ${q.size}")
     }
@@ -1485,6 +1508,7 @@ class MainActivity : AppCompatActivity() {
                     o.put("remarques", if (r.isEmpty()) JSONObject.NULL else r)
                     o.put("deleted_at", JSONObject.NULL)
                     db.save("rapports", o, true)
+                    brouillons.enregistre()
                     syncSoon()
                     ok()
                     (next ?: back)()
@@ -1494,11 +1518,14 @@ class MainActivity : AppCompatActivity() {
                     confirm("Supprimer ce rapport ?", "Supprimer") {
                         o.put("deleted_at", nowIso())
                         db.save("rapports", o, true)
+                        brouillons.enregistre()
                         syncSoon()
                         back()
                     }
                 }
             }
+            if (!ro) brouillons.garder("rapport:$rid",
+                route("rapport", "id" to procId, "mois" to mois, "rapide" to (next != null)), c, nouveau = existing == null)
         }
     }
 
@@ -1626,13 +1653,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 o.put("numero", n ?: JSONObject.NULL); o.put("nom", nm)
                 db.save("groupes", o, true)
+                brouillons.enregistre()
                 syncSoon(); reglagesScreen()
             }
-            .setNegativeButton("Annuler", null)
+            .setNegativeButton("Annuler") { _, _ -> brouillons.enregistre() }
         if (g != null) b.setNeutralButton("Supprimer") { _, _ ->
-            g.put("deleted_at", nowIso()); db.save("groupes", g, true); syncSoon(); reglagesScreen()
+            g.put("deleted_at", nowIso()); db.save("groupes", g, true); brouillons.enregistre(); syncSoon(); reglagesScreen()
         }
-        b.show()
+        b.show().setOnDismissListener { brouillons.fermerDialogue() }
+        val gid = g?.str("id")
+        brouillons.garder("groupe:${gid ?: "nouveau"}", route("groupe", "id" to gid), box, nouveau = g == null, dansDialogue = true)
     }
 
     internal class ChoixRoles(val tout: CheckBox, val cases: LinkedHashMap<String, CheckBox>, val spg: Spinner, val grs: List<JSONObject>) {

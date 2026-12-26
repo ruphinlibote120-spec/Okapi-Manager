@@ -396,7 +396,7 @@ private fun MainActivity.exportS88(start: Int) {
     sharePdf(b, "S-88 ${anneeLabel(start)}")
 }
 
-internal fun MainActivity.presenceDialog(ex: JSONObject?, dateInitiale: String? = null, typeInitial: String? = null) {
+internal fun MainActivity.presenceDialog(ex: JSONObject?, dateInitiale: String? = null, typeInitial: String? = null, cle: String? = null) {
     if (!s.canWrite()) { toast("Consultation seulement."); return }
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
     val today = Calendar.getInstance().let { String.format("%04d-%02d-%02d", it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH)) }
@@ -426,14 +426,19 @@ internal fun MainActivity.presenceDialog(ex: JSONObject?, dateInitiale: String? 
             o.put("date_reunion", d); o.put("type", if (sp.selectedItemPosition == 1) "weekend" else "semaine")
             o.put("assistance", a); o.put("deleted_at", JSONObject.NULL)
             db.save("presences", o, true)
+            brouillons.enregistre()
             anneeReunions = serviceYearStart(d.substring(0, 7) + "-01")
             syncSoon(); reunionsScreen()
         }
-        .setNegativeButton("Annuler", null)
+        .setNegativeButton("Annuler") { _, _ -> brouillons.enregistre() }
     if (ex != null) b.setNeutralButton("Supprimer") { _, _ ->
-        ex.put("deleted_at", nowIso()); db.save("presences", ex, true); syncSoon(); reunionsScreen()
+        ex.put("deleted_at", nowIso()); db.save("presences", ex, true); brouillons.enregistre(); syncSoon(); reunionsScreen()
     }
-    b.show()
+    b.show().setOnDismissListener { brouillons.fermerDialogue() }
+    val pid = ex?.str("id")
+    brouillons.garder("presence:${pid ?: cle ?: "nouveau"}",
+        route("presence", "id" to pid, "date" to dateInitiale, "type" to typeInitial, "cle" to cle),
+        box, nouveau = ex == null, dansDialogue = true)
 }
 
 // ====================================================================== S-1 : rapport mensuel de l'assemblée
@@ -577,13 +582,14 @@ internal fun MainActivity.assembleeDialog() {
                 try {
                     api.rpc("modifier_assemblee", args)
                     api.loadMembership()
-                    runOnUiThread { toast("Enregistré."); again?.invoke() }
+                    runOnUiThread { brouillons.effacer("assemblee"); toast("Enregistré."); again?.invoke() }
                 } catch (x: Exception) {
                     runOnUiThread { toast(x.message ?: "Connexion requise pour modifier ces informations.") }
                 }
             }.start()
         }
-        .setNegativeButton("Annuler", null).show()
+        .setNegativeButton("Annuler") { _, _ -> brouillons.enregistre() }.show().setOnDismissListener { brouillons.fermerDialogue() }
+    brouillons.garder("assemblee", route("assemblee"), box, dansDialogue = true)
 }
 
 // ====================================================================== visite du responsable de circonscription (S-61)
@@ -741,17 +747,20 @@ internal fun MainActivity.visiteScreen(id: String) {
             }
         }
 
-        val notes = field(c, "Notes", v.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
+        val boiteNotes = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        c.addView(boiteNotes, LinearLayout.LayoutParams(-1, -2))
+        val notes = field(boiteNotes, "Notes", v.str("notes"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, true)
         notes.isEnabled = !ro
         if (!ro) {
+            brouillons.garder("visite:$id", route("visite", "id" to id), boiteNotes)
             button(c, "Enregistrer les notes", true, 12) {
                 val t = notes.text.toString().trim()
                 v.put("notes", if (t.isEmpty()) JSONObject.NULL else t)
-                save(); toast("Enregistré.")
+                save(); brouillons.enregistre(); toast("Enregistré.")
             }
             button(c, "Supprimer cette visite", false, 6) {
                 confirm("Supprimer cette visite et sa liste de préparation ?", "Supprimer") {
-                    v.put("deleted_at", nowIso()); db.save("visites", v, true); syncSoon(); visitesScreen()
+                    v.put("deleted_at", nowIso()); db.save("visites", v, true); brouillons.enregistre(); syncSoon(); visitesScreen()
                 }
             }
         }

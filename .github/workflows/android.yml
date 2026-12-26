@@ -32,6 +32,12 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Essais des saisies gardées
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee ../build.log
+
       - name: Build release APK
         working-directory: android
         run: |
@@ -41,7 +47,7 @@ jobs:
       - name: Report Gradle errors
         if: failure()
         run: |
-          msg=$(grep -E "^e: |error:|What went wrong|Execution failed|Could not|Unresolved|AAPT" build.log | head -40)
+          msg=$(grep -E "^e: |error:|What went wrong|Execution failed|Could not|Unresolved|AAPT|FAILED|Error:|BrouillonsTest" build.log | head -40)
           msg="${msg//'%'/'%25'}"
           msg="${msg//$'\n'/'%0A'}"
           msg="${msg//$'\r'/'%0D'}"

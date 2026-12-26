@@ -61,7 +61,7 @@ internal fun MainActivity.saisiesObligatoires(c: LinearLayout) {
         if (!s.canWrite()) continue
         for (type in sem.manque) button(k, "Saisir la ${nomType(type)}", sem.motif == null, 8) {
             val date = if (Assistance.lundi(today) == sem.lundi) today.toString() else ""
-            presenceDialog(null, date, type)
+            presenceDialog(null, date, type, "${sem.lundi}:$type")
         }
         if (sem.motif != null) button(k, "Annuler la semaine particulière", false, 8) {
             confirm("Exiger à nouveau les deux saisies pour la ${nomSemaine(sem.lundi).lowercase()} ?") { enregistrerSemaine(sem.lundi, null) }

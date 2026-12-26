@@ -357,6 +357,7 @@ private fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRAND
                 soldee?.let { n.put("soldee", it.isChecked) }
                 resolutionBox?.let { n.put("resolution", it.isChecked) }
                 enregistrerCompte(id ?: newId(), "operation", jourOp, n)
+                brouillons.enregistre()
                 moisCourant = "$m-01"
                 ok()
                 retour()
@@ -375,10 +376,15 @@ private fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRAND
             if (!moisClos(ancien!!.mois)) button(c, "Supprimer cette opération", false, 6) {
                 confirm("Supprimer cette opération ? Elle restera dans le journal.", "Supprimer") {
                     enregistrerCompte(row.getString("id"), "operation", ancien.date, d, true)
+                    brouillons.enregistre()
                     retour()
                 }
             }
         }
+        if (row == null || !moisClos(ancien!!.mois))
+            brouillons.garder("operation:${id ?: "nouveau:$type"}",
+                route("operation", "id" to id, "type" to type, "mois" to moisCourant, "devise" to devise),
+                c, nouveau = row == null, sauf = setOf("Type d'opération"))
     }
 }
 
@@ -518,6 +524,7 @@ private fun MainActivity.finMoisScreen() {
             n.put("rempli_par", rempli.text.toString().trim()).put("approuve_par", appr.text.toString().trim())
             if (clore) n.put("clos", "true")
             enregistrerCompte(idMois(m), "mois", "$m-01", n)
+            brouillons.enregistre()
         }
         if (!clos) setAction("Enregistrer") { sauver(false); ok() }
         button(c, "Exporter le TO-62 en PDF", false, 12) {
@@ -545,6 +552,7 @@ private fun MainActivity.finMoisScreen() {
                 sauver(true); ok("✓ Mois clôturé"); finMoisScreen()
             }
         }
+        if (!clos) brouillons.garder("finmois:$m:$devise", route("finmois", "mois" to moisCourant, "devise" to devise), c, sauf = setOf("Monnaie"))
     }
 }
 
@@ -610,9 +618,13 @@ private fun MainActivity.s30Screen() {
             val mt = montantField(v, "Montant")
             button(v, "Ajouter", false, 8) {
                 val x = montant(mt)
-                if (x != null && x > 0 && lib.text.isNotBlank())
-                    sauverAvenir(JSONArray(av.toString()).put(JSONObject().put("libelle", lib.text.toString().trim()).put("montant", x)))
+                if (x != null && x > 0 && lib.text.isNotBlank()) {
+                    val n = JSONArray(av.toString()).put(JSONObject().put("libelle", lib.text.toString().trim()).put("montant", x))
+                    brouillons.enregistre()
+                    sauverAvenir(n)
+                }
             }
+            brouillons.garder("s30:$m:$devise", route("s30", "mois" to moisCourant, "devise" to devise), v, nouveau = true)
         }
         val com = card(c, 12)
         text(com, "Communication à l'assemblée", 16f, true)
@@ -710,10 +722,11 @@ private fun MainActivity.auditScreen() {
             spinners.forEachIndexed { i, sp -> if (sp.selectedItemPosition > 0) r.put("$i", REPONSES[sp.selectedItemPosition]) }
             return JSONObject().put("auditeur", auditeur).put("reponses", r).put("remarques", remarques.text.toString().trim()).put("date", date.isoDate())
         }
-        if (s.canWrite()) setAction("Enregistrer") { enregistrerCompte(id, "audit", "$debut-01", lire()); ok() }
+        if (s.canWrite()) setAction("Enregistrer") { enregistrerCompte(id, "audit", "$debut-01", lire()); brouillons.enregistre(); ok() }
         button(c, "Exporter le S-25c en PDF", true, 12) {
             val b = PdfBuilder(); pdfS25c(b, debut, finT, lire()); sharePdf(b, "S-25c ${nomMois(debut)} - ${nomMois(finT)}")
         }
+        if (s.canWrite()) brouillons.garder("audit:$debut", route("audit", "mois" to moisCourant), c)
     }
 }
 
@@ -885,9 +898,28 @@ private fun MainActivity.reglagesComptesScreen() {
                 r.put("depart", n)
             }
             enregistrerCompte(idReglages(), "reglages", "$moisD-01", r)
+            brouillons.enregistre()
             ok()
             comptesScreen()
         }
+        if (editer) brouillons.garder("reglagescomptes", route("reglagescomptes", "mois" to moisCourant), c)
+    }
+}
+
+// ------------------------------------------------------------------ brouillons
+
+internal fun MainActivity.rouvrirComptes(r: JSONObject) {
+    if (!accesComptes()) return
+    if (r.str("devise").isNotBlank()) devise = r.str("devise")
+    val id = r.str("id")
+    when (r.str("e")) {
+        "operation" -> if (id.isBlank() || db.get("comptes", id)?.takeIf { it.isNull("deleted_at") } != null)
+            operationScreen(id.ifBlank { null }, r.str("type"))
+        "finmois" -> finMoisScreen()
+        "s30" -> s30Screen()
+        "audit" -> auditScreen()
+        "reglagescomptes" -> reglagesComptesScreen()
+        "passation" -> passationScreen()
     }
 }
 
