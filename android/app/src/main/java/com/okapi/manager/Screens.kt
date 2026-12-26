@@ -19,38 +19,61 @@ import java.util.Calendar
 
 internal fun MainActivity.kpi(
     c: LinearLayout, items: List<Pair<String, String>>,
-    compact: Boolean = false, top: Int = 10, clicks: Map<Int, () -> Unit> = emptyMap()
+    compact: Boolean = false, top: Int = 10, clicks: Map<Int, () -> Unit> = emptyMap(), couleurs: List<Int> = emptyList()
 ) {
     val row = LinearLayout(this)
     row.orientation = LinearLayout.HORIZONTAL
-    val accents = listOf(Ui.G, Ui.AMBER, Ui.BLUE, Ui.G)
-    val gap = if (compact) 8 else 10
     for ((i, pair) in items.withIndex()) {
         val k = LinearLayout(this)
         k.orientation = LinearLayout.VERTICAL
-        k.background = bg(Ui.CARD, 16)
-        k.elevation = dp(2).toFloat()
-        if (compact) k.setPadding(dp(10), dp(10), dp(8), dp(10)) else k.setPadding(dp(14), dp(12), dp(14), dp(12))
-        val bar = View(this); bar.background = bg(accents[(i + items.size) % accents.size], 3)
-        k.addView(bar, LinearLayout.LayoutParams(dp(26), dp(4)))
-        k.addView(TextView(this).apply { text = pair.second; textSize = if (compact) 21f else 26f; setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); setTextColor(Ui.INK) },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(if (compact) 6 else 8) })
-        k.addView(TextView(this).apply { text = pair.first; textSize = if (compact) 11f else 12f; setTextColor(Ui.GREY) })
+        k.gravity = Gravity.CENTER_VERTICAL
+        k.background = bg(Ui.CARD, 18, Ui.LINE)
+        k.minimumHeight = dp(80)
+        k.setPadding(dp(12), dp(12), dp(10), dp(12))
+        k.addView(TextView(this).apply { text = pair.second; textSize = if (compact) 24f else 28f; setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); setTextColor(couleurs.getOrNull(i) ?: Ui.INK) })
+        k.addView(TextView(this).apply { text = pair.first; textSize = 13f; setTextColor(Ui.GREY) })
         clicks[i]?.let { act -> k.setOnClickListener { haptic(k); act() } }
-        val lp = LinearLayout.LayoutParams(0, -2, 1f)
-        if (i > 0) lp.leftMargin = dp(gap)
+        val lp = LinearLayout.LayoutParams(0, -1, 1f)
+        if (i > 0) lp.leftMargin = dp(8)
         row.addView(k, lp)
     }
     c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
 }
 
+/** Raccourcis du tableau de bord : une icône et un mot par carte. */
+internal fun MainActivity.tuiles(c: LinearLayout, items: List<Triple<String, String, () -> Unit>>) {
+    val row = LinearLayout(this)
+    row.orientation = LinearLayout.HORIZONTAL
+    for ((i, item) in items.withIndex()) {
+        val k = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = bg(Ui.CARD, 18, Ui.LINE); minimumHeight = dp(80)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setOnClickListener { haptic(this); item.third() }
+        }
+        k.addView(TextView(this).apply { text = item.first; textSize = 22f; gravity = Gravity.CENTER })
+        k.addView(TextView(this).apply { text = item.second; textSize = 13f; gravity = Gravity.CENTER; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) })
+        row.addView(k, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > 0) leftMargin = dp(8) })
+    }
+    c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+}
+
 internal fun MainActivity.chip(p: LinearLayout, label: String, bgc: Int, fg: Int) {
     val v = TextView(this)
-    v.text = label; v.textSize = 11f; v.setTextColor(fg)
+    v.text = label; v.textSize = 12.5f; v.setTextColor(fg)
     v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
     v.background = bg(bgc, 20)
     v.setPadding(dp(9), dp(3), dp(9), dp(3))
     p.addView(v, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+}
+
+/** Photo de la personne, ou ses initiales sur un carré arrondi. */
+internal fun MainActivity.avatar(p: JSONObject, taille: Int): TextView = TextView(this).apply {
+    text = (p.str("nom").take(1) + p.str("prenom").take(1)).uppercase().ifBlank { "?" }
+    textSize = taille / 3f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+    setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+    background = bg(Ui.AVATARS[Math.abs(p.str("id").hashCode()) % Ui.AVATARS.size], taille / 3)
+    Photos.bitmap(p)?.let { b -> text = ""; background = Photos.round(this@avatar, b) }
 }
 
 internal fun MainActivity.personRow(
@@ -61,17 +84,10 @@ internal fun MainActivity.personRow(
     val row = LinearLayout(this)
     row.orientation = LinearLayout.HORIZONTAL
     row.gravity = Gravity.CENTER_VERTICAL
-    val ini = (p.str("nom").take(1) + p.str("prenom").take(1)).uppercase().ifBlank { "?" }
-    val av = TextView(this).apply {
-        text = ini; textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
-        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
-        background = bg(Ui.AVATARS[Math.abs(p.str("id").hashCode()) % Ui.AVATARS.size], 24)
-        Photos.bitmap(p)?.let { b -> text = ""; background = Photos.round(this@personRow, b) }
-    }
-    row.addView(av, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(12) })
+    row.addView(avatar(p, 48), LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
     val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
-    col.addView(TextView(this).apply { text = nomComplet(p); textSize = 15.5f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
-    if (sub.isNotBlank()) col.addView(TextView(this).apply { text = sub; textSize = 12.5f; setTextColor(Ui.GREY) })
+    col.addView(TextView(this).apply { text = nomComplet(p); textSize = 16.5f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+    if (sub.isNotBlank()) col.addView(TextView(this).apply { text = sub; textSize = 14f; setTextColor(Ui.GREY) })
     if (chips.isNotEmpty()) {
         val cr = LinearLayout(this); cr.orientation = LinearLayout.HORIZONTAL
         for (c in chips) chip(cr, c.first, c.second, c.third)
@@ -79,7 +95,7 @@ internal fun MainActivity.personRow(
     }
     row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
     if (trailing != null) {
-        val tv = TextView(this).apply { text = trailing.first; textSize = 11.5f; setTextColor(trailing.third); background = bg(trailing.second, 20); setPadding(dp(10), dp(4), dp(10), dp(4))
+        val tv = TextView(this).apply { text = trailing.first; textSize = 13f; setTextColor(trailing.third); background = bg(trailing.second, 20); setPadding(dp(10), dp(4), dp(10), dp(4))
             setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) }
         row.addView(tv)
     } else row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(Ui.GREY) })
@@ -155,10 +171,7 @@ internal fun MainActivity.dashboardScreen() {
             text(k, "Mise à jour disponible (version 1.${up.first})", 15f, true)
             button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
         }
-        boutonRecherche(c)
         carteConflits(c)
-        carteAssistanceEnRetard(c)
-        if (accesComptes()) button(c, "💰 Comptes de l'assemblée", false, 0) { comptesScreen() }
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
         val m = moisCourant
@@ -172,35 +185,50 @@ internal fun MainActivity.dashboardScreen() {
 
         val pctRecus = if (membres.isEmpty()) 0 else remis * 100 / membres.size
         val hero = LinearLayout(this)
-        hero.orientation = LinearLayout.HORIZONTAL; hero.gravity = Gravity.CENTER_VERTICAL
-        hero.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.GD, Ui.G)).apply { cornerRadius = dp(24).toFloat() }
-        hero.elevation = dp(3).toFloat()
+        hero.orientation = LinearLayout.VERTICAL
+        hero.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0A2F6E"), Color.parseColor("#1559BC"))).apply { cornerRadius = dp(24).toFloat() }
         hero.setPadding(dp(18), dp(18), dp(18), dp(18))
-        hero.addView(Ring(this, pctRecus, Ui.AMBER, Color.parseColor("#33FFFFFF"), "reçus", Color.WHITE))
+        val haut = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        haut.addView(Ring(this, pctRecus, Color.parseColor("#F5B942"), Color.parseColor("#33FFFFFF"), "reçus", Color.WHITE))
         val hc = LinearLayout(this); hc.orientation = LinearLayout.VERTICAL
-        hc.addView(TextView(this).apply { text = "Rapports de ${Labels.moisLong(m).lowercase()}"; textSize = 13f; setTextColor(Color.parseColor("#CFE0FA")) })
-        hc.addView(TextView(this).apply { text = "$remis sur ${membres.size}"; textSize = 26f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+        hc.addView(TextView(this).apply { text = "Rapports de ${Labels.moisLong(m).lowercase()}"; textSize = 14f; setTextColor(Color.parseColor("#D3E2FB")) })
+        hc.addView(TextView(this).apply { text = "$remis sur ${membres.size}"; textSize = 30f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
         hc.addView(TextView(this).apply {
-            text = if (membres.size - remis == 0) "Tous les rapports sont reçus" else "${membres.size - remis} rapport(s) manquant(s)"
-            textSize = 13.5f; setTextColor(if (membres.size - remis == 0) Color.parseColor("#BFE8D4") else Color.parseColor("#FFD58A"))
+            text = if (membres.size - remis == 0) "Tous les rapports sont reçus" else "${membres.size - remis} à recevoir"
+            textSize = 15f; setTextColor(if (membres.size - remis == 0) Color.parseColor("#BFE8D4") else Color.parseColor("#FFDB94"))
         })
-        hc.addView(TextView(this).apply { text = "Participation : $taux %"; textSize = 13f; setTextColor(Color.parseColor("#CFE0FA")) },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-        hero.addView(hc, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
-        c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        text(c, "Effectifs", 13f, true, Ui.G, 16)
-        kpi(c, listOf("Actifs" to "${one.actifs}", "Inactifs (6 mois)" to "$inactifs", "Participation" to "$taux %"), true, 6)
-        text(c, "Proclamateurs", 13f, true, Ui.G, 14)
-        kpi(c, listOf("Fiches" to "${one.procFiches}", "Heures" to "—", "Cours bibliques" to "${one.procCours}"), true, 6)
-        text(c, "Pionniers auxiliaires", 13f, true, Ui.G, 14)
-        kpi(c, listOf("Fiches" to "${one.auxFiches}", "Heures" to fmtNum(one.auxHeures), "Cours bibliques" to "${one.auxCours}"), true, 6)
-        text(c, "Pionniers permanents", 13f, true, Ui.G, 14)
-        kpi(c, listOf("Fiches" to "${one.permFiches}", "Heures" to fmtNum(one.permHeures), "Cours bibliques" to "${one.permCours}"), true, 6)
+        haut.addView(hc, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+        hero.addView(haut)
+        val versRapports = button(hero, if (s.canWriteRapports()) "Saisir les rapports" else "Voir les rapports", true, 14) { rapportsScreen() }
+        versRapports.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        versRapports.setTextColor(Color.parseColor("#0A2F6E"))
+        c.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val raccourcis = mutableListOf<Triple<String, String, () -> Unit>>(Triple("🔍", "Rechercher") { rechercheScreen() })
+        if (accesComptes()) raccourcis.add(Triple("💰", "Comptes") { comptesScreen() })
+        raccourcis.add(Triple("📅", "Assistance") { reunionsScreen() })
+        tuiles(c, raccourcis)
+        LinearLayout(this).also { zone ->
+            zone.orientation = LinearLayout.VERTICAL
+            c.addView(zone, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            carteAssistanceEnRetard(zone)
+        }
+
+        fun rubrique(t: String) = text(c, t, 17f, true, Ui.INK, 18)
+        rubrique("Effectifs")
+        kpi(c, listOf("Actifs" to "${one.actifs}", "Inactifs (6 mois)" to "$inactifs", "Participation" to "$taux %"), true, 8,
+            couleurs = listOf(Ui.G, Ui.AMBER_T, Ui.BLUE))
+        rubrique("Proclamateurs")
+        kpi(c, listOf("Fiches" to "${one.procFiches}", "Heures" to "—", "Cours bibliques" to "${one.procCours}"), true, 8)
+        rubrique("Pionniers auxiliaires")
+        kpi(c, listOf("Fiches" to "${one.auxFiches}", "Heures" to fmtNum(one.auxHeures), "Cours bibliques" to "${one.auxCours}"), true, 8)
+        rubrique("Pionniers permanents")
+        kpi(c, listOf("Fiches" to "${one.permFiches}", "Heures" to fmtNum(one.permHeures), "Cours bibliques" to "${one.permCours}"), true, 8)
         val mw = book.moyenneReunion(m, "weekend")
         val ms = book.moyenneReunion(m, "semaine")
-        text(c, "Assistance aux réunions", 13f, true, Ui.G, 14)
-        kpi(c, listOf("Week-end" to (mw?.toString() ?: "—"), "Semaine" to (ms?.toString() ?: "—"), "Saisir" to "+"), true, 6,
-            mapOf(2 to { reunionsScreen() }))
+        rubrique("Assistance aux réunions")
+        kpi(c, listOf("Week-end" to (mw?.toString() ?: "—"), "Semaine" to (ms?.toString() ?: "—"), "Saisir" to "+"), true, 8,
+            mapOf(2 to { reunionsScreen() }), couleurs = listOf(Ui.G, Ui.G, Ui.G))
 
         val serie = book.serie(start)
         val labels = serie.map { shortMonth(it.mois) }
@@ -741,20 +769,28 @@ internal fun MainActivity.documentsScreen() {
             vide(c, "🔒", "Réservé au secrétaire", "Les formulaires de l'assemblée ne sont pas accessibles aux surveillants de groupe."); return@screen
         }
         text(c, "Rapports et formulaires de l'assemblée, calculés d'après les fiches saisies.", 13f, color = grey, top = 0)
+        var rangee: LinearLayout? = null
+        var cases = 0
         fun hub(title: String, code: String, sub: String, go: () -> Unit) {
-            val k = card(c, 10)
-            val row = LinearLayout(this); row.orientation = LinearLayout.HORIZONTAL; row.gravity = Gravity.CENTER_VERTICAL
-            row.addView(TextView(this).apply {
-                text = code; textSize = 14f; gravity = Gravity.CENTER; setTextColor(Ui.G)
-                setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); background = bg(Ui.GL, 14)
-            }, LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(14) })
-            val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
-            col.addView(TextView(this).apply { text = title; textSize = 15.5f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
-            col.addView(TextView(this).apply { text = sub; textSize = 12.5f; setTextColor(Ui.GREY) })
-            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(Ui.GREY) })
-            k.addView(row)
-            k.setOnClickListener { go() }
+            val row = rangee.takeIf { cases % 2 == 1 } ?: LinearLayout(this).also {
+                it.orientation = LinearLayout.HORIZONTAL
+                c.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                rangee = it
+            }
+            val k = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = bg(Ui.CARD, 20, Ui.LINE)
+                setPadding(dp(14), dp(14), dp(14), dp(14)); minimumHeight = dp(140)
+                setOnClickListener { haptic(this); go() }
+            }
+            k.addView(TextView(this).apply {
+                text = code; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Ui.G)
+                setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)); background = bg(Ui.GL, 16)
+            }, LinearLayout.LayoutParams(dp(52), dp(52)))
+            k.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            k.addView(TextView(this).apply { text = sub; textSize = 13f; setTextColor(Ui.GREY) })
+            row.addView(k, LinearLayout.LayoutParams(0, -1, 1f).apply { if (cases % 2 == 1) leftMargin = dp(10) })
+            cases++
         }
         if (accesComptes()) hub("Comptes", "💰", "S-24, S-26, TO-62, S-30, audit") { comptesScreen() }
         hub("Assistance aux réunions", "S-88", "Nombre de réunions et assistance de chaque mois") { reunionsScreen() }
@@ -764,6 +800,7 @@ internal fun MainActivity.documentsScreen() {
         hub("Échéances", "📅", "Ce qui arrive : rapports, S-10, visite, anniversaires") { echeancesScreen() }
         hub("Archives des années", "🗂", "Comparer les années de service") { archivesScreen() }
         hub("Contrôle des données", "✔", "Anomalies à corriger avant d'envoyer") { controleScreen() }
+        if (cases % 2 == 1) rangee?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(10) })
     }
 }
 

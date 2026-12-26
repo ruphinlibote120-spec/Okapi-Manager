@@ -37,7 +37,7 @@ internal fun MainActivity.ouvrirFeuille(sp: SheetSpinner) {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply {
             setColor(Ui.CARD)
-            val r = dp(20).toFloat()
+            val r = dp(28).toFloat()
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
         }
         setPadding(0, dp(8), 0, dp(14))
@@ -48,7 +48,7 @@ internal fun MainActivity.ouvrirFeuille(sp: SheetSpinner) {
     })
     // titre
     root.addView(TextView(this).apply {
-        text = sp.titre.ifBlank { "Choisir" }; textSize = 17f; setTextColor(Ui.INK)
+        text = sp.titre.ifBlank { "Choisir" }; textSize = 20f; setTextColor(Ui.INK)
         setTypeface(null, Typeface.BOLD); setPadding(dp(20), dp(2), dp(20), dp(10))
     }, LinearLayout.LayoutParams(-1, -2))
 
@@ -57,7 +57,7 @@ internal fun MainActivity.ouvrirFeuille(sp: SheetSpinner) {
     for (i in 0 until n) {
         sp.sections[i]?.let { titreSection ->
             liste.addView(TextView(this).apply {
-                text = titreSection.uppercase(); textSize = 11f; setTextColor(Ui.GREY); letterSpacing = 0.06f
+                text = titreSection.uppercase(); textSize = 12.5f; setTextColor(Ui.GREY); letterSpacing = 0.06f
                 setPadding(dp(20), dp(16), dp(20), dp(8))
             }, LinearLayout.LayoutParams(-1, -2))
         }
@@ -74,13 +74,13 @@ internal fun MainActivity.ouvrirFeuille(sp: SheetSpinner) {
         }, LinearLayout.LayoutParams(dp(26), -2))
         val libelle = sp.adapter.getItem(i).toString().removePrefix("★ ")
         ligne.addView(TextView(this).apply {
-            text = libelle; textSize = 15f; setTextColor(if (actif) Ui.G else Ui.INK)
+            text = libelle; textSize = 16.5f; setTextColor(if (actif) Ui.G else Ui.INK)
             if (actif) setTypeface(null, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         sp.badges?.getOrNull(i)?.let { b ->
             val alerte = i in sp.alertes
             ligne.addView(TextView(this).apply {
-                text = b; textSize = 12f
+                text = b; textSize = 14f
                 setTextColor(if (alerte) Ui.AMBER_T else if (actif) Ui.G else Ui.GREY)
                 if (alerte) { background = bg(Ui.AMBER_L, 10); setPadding(dp(8), dp(2), dp(8), dp(2)) }
             }, LinearLayout.LayoutParams(-2, -2))
