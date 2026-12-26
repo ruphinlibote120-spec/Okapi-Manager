@@ -98,7 +98,6 @@ class Session(ctx: Context) {
     var terrTotal: Int get() = p.getInt("t_tot", -1); set(v) = p.edit().putInt("t_tot", v).apply()
     var terrNon: Int get() = p.getInt("t_non", -1); set(v) = p.edit().putInt("t_non", v).apply()
     var aide: String get() = p.getString("aide", "") ?: ""; set(v) = p.edit().putString("aide", v).apply()
-    var imported: Boolean get() = p.getBoolean("imported_" + assembleeId, false); set(v) = p.edit().putBoolean("imported_" + assembleeId, v).apply()
     var lastSync: Long get() = p.getLong("last_sync", 0L); set(v) = p.edit().putLong("last_sync", v).apply()
     fun cursor(t: String): String = p.getString("c2_$t", "") ?: ""
     fun setCursor(t: String, v: String) = p.edit().putString("c2_$t", v).apply()
@@ -124,9 +123,9 @@ fun sameRow(a: JSONObject, b: JSONObject): Boolean {
     }
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 5) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 6) {
     companion object {
-        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "comptes", "comptes_pieces")
+        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "semaines_particulieres", "comptes", "comptes_pieces")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -392,6 +391,13 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
     private fun plusRecent(remote: String, base: String): Boolean = try {
         java.time.OffsetDateTime.parse(remote).isAfter(java.time.OffsetDateTime.parse(base))
     } catch (e: Exception) { remote > base }
+
+    /** Récupère seulement certaines tables (rappels en arrière-plan). Les erreurs sont ignorées. */
+    fun rafraichir(tables: List<String>) {
+        synchronized(lock) {
+            if (s.loggedIn() && s.assembleeId.isNotEmpty()) try { for (t in tables) pull(t) } catch (_: Exception) {}
+        }
+    }
 
     /** Envoie les modifications locales puis récupère celles des autres. Retourne un message d'erreur ou null. */
     fun run(): String? = synchronized(lock) {

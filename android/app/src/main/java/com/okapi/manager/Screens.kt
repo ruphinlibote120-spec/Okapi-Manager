@@ -157,6 +157,7 @@ internal fun MainActivity.dashboardScreen() {
         }
         boutonRecherche(c)
         carteConflits(c)
+        carteAssistanceEnRetard(c)
         if (accesComptes()) button(c, "💰 Comptes de l'assemblée", false, 0) { comptesScreen() }
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
@@ -310,6 +311,7 @@ internal fun MainActivity.reunionsScreen() {
         yearBar(c, anneeReunions) { anneeReunions = it; reunionsScreen() }
         text(c, "Choisissez la date de la réunion et indiquez l'assistance : l'application calcule le total et la moyenne de chaque mois (S-88), puis la moyenne annuelle (S-10).", 12.5f, color = grey, top = 4)
         if (s.canWrite()) button(c, "+ Enregistrer une réunion", true, 10) { presenceDialog(null) }
+        saisiesObligatoires(c)
         val book = Book(db)
         val ref = currentMonthIso()
         val all = db.all("presences")
@@ -366,11 +368,11 @@ private fun MainActivity.exportS88(start: Int) {
     sharePdf(b, "S-88 ${anneeLabel(start)}")
 }
 
-private fun MainActivity.presenceDialog(ex: JSONObject?) {
+internal fun MainActivity.presenceDialog(ex: JSONObject?, dateInitiale: String? = null, typeInitial: String? = null) {
     if (!s.canWrite()) { toast("Consultation seulement."); return }
     val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
     val today = Calendar.getInstance().let { String.format("%04d-%02d-%02d", it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH)) }
-    val date = dateField(box, "Date de la réunion (touchez pour ouvrir le calendrier)", ex?.str("date_reunion") ?: today)
+    val date = dateField(box, "Date de la réunion (touchez pour ouvrir le calendrier)", ex?.str("date_reunion") ?: dateInitiale ?: today)
     fun weekendOf(iso: String): Boolean {
         if (iso.length != 10) return false
         val c = Calendar.getInstance()
@@ -379,7 +381,7 @@ private fun MainActivity.presenceDialog(ex: JSONObject?) {
         return d == Calendar.SATURDAY || d == Calendar.SUNDAY
     }
     val sp = spinner(box, "Type de réunion", listOf("Réunion de semaine", "Réunion de week-end"),
-        if (ex != null) (if (ex.str("type") == "weekend") 1 else 0) else if (weekendOf(today)) 1 else 0)
+        if (ex != null) (if (ex.str("type") == "weekend") 1 else 0) else if (typeInitial != null) (if (typeInitial == "weekend") 1 else 0) else if (weekendOf(today)) 1 else 0)
     if (ex == null) date.addTextChangedListener(object : android.text.TextWatcher {
         override fun afterTextChanged(e: android.text.Editable?) { sp.setSelection(if (weekendOf(date.isoDate())) 1 else 0) }
         override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
