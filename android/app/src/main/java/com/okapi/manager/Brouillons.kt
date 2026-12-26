@@ -130,7 +130,7 @@ class Brouillons(private val act: MainActivity) {
         while (p is View) {
             val fleche = p.getTag(R.id.fleche_section) as? TextView
             if (fleche != null && p.visibility != View.VISIBLE) { p.visibility = View.VISIBLE; fleche.text = "⌃" }
-            p = p.parent
+            p = (p as View).parent
         }
     }
 
