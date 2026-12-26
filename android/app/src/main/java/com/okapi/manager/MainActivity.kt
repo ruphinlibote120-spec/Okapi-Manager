@@ -45,7 +45,7 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
-    31 to listOf(
+    33 to listOf(
         "Une saisie non enregistrée est gardée sur le téléphone : elle revient à la réouverture de l'application.",
         "Tourner l'écran n'efface plus rien.",
         "La saisie gardée s'efface dès que vous touchez « Enregistrer », ou avec « Effacer cette saisie »."
