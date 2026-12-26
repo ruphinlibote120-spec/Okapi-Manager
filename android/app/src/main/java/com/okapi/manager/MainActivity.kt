@@ -211,6 +211,8 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var nav: LinearLayout
     internal val navIcons = ArrayList<NavIcon>()
     internal val navLabels = ArrayList<TextView>()
+    private val navPills = ArrayList<android.widget.FrameLayout>()
+    private lateinit var logoView: android.widget.ImageView
     internal var tab = 0
 
     internal var backAction: (() -> Unit)? = null
@@ -251,37 +253,43 @@ class MainActivity : AppCompatActivity() {
         header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.GD, Ui.G)).apply {
-                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, dp(26).toFloat(), dp(26).toFloat(), dp(26).toFloat(), dp(26).toFloat())
-            }
-            setPadding(dp(14), dp(12), dp(10), dp(20))
+            setBackgroundColor(Ui.GD)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val voile = Color.parseColor("#24FFFFFF")
+        logoView = android.widget.ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher); visibility = View.GONE
+            contentDescription = "Okapi Manager"
         }
         backView = TextView(this).apply {
-            text = "‹"; textSize = 30f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = bg(Color.parseColor("#26FFFFFF"), 20)
+            text = "‹"; textSize = 28f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; includeFontPadding = false
+            contentDescription = "Retour"
+            background = bg(voile, 14)
             setOnClickListener { goBack() }
         }
-        subView = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#CFE0FA")); maxLines = 1 }
+        subView = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#C9DAF8")); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         titleView = TextView(this).apply {
             textSize = 22f; setTextColor(Color.WHITE); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
-            maxLines = 1
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(subView); titles.addView(titleView)
         syncView = TextView(this).apply {
             text = "⟳"; textSize = 22f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = bg(Color.parseColor("#26FFFFFF"), 20)
+            contentDescription = "Synchroniser"
+            background = bg(voile, 14)
             setOnClickListener { syncNow(true) }
         }
-        header.addView(backView, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(10) })
+        header.addView(logoView, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(12) })
+        header.addView(backView, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(12) })
         header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actionView = TextView(this).apply {
-            textSize = 14f; gravity = Gravity.CENTER; setTextColor(Ui.G); visibility = View.GONE
+            textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#0A2F6E")); visibility = View.GONE
             setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
-            background = bg(Color.WHITE, 20); setPadding(dp(16), 0, dp(16), 0)
+            background = bg(Color.WHITE, 14); setPadding(dp(16), 0, dp(16), 0)
         }
-        header.addView(actionView, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(6) })
-        header.addView(syncView, LinearLayout.LayoutParams(dp(40), dp(40)))
+        header.addView(actionView, LinearLayout.LayoutParams(-2, dp(44)).apply { leftMargin = dp(8) })
+        header.addView(syncView, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(8) })
         scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -293,25 +301,28 @@ class MainActivity : AppCompatActivity() {
         nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Ui.CARD)
-            elevation = dp(10).toFloat()
-            setPadding(dp(4), dp(6), dp(4), dp(6))
+            elevation = dp(8).toFloat()
+            setPadding(dp(4), dp(8), dp(4), dp(8))
         }
         val items = listOf<Pair<String, () -> Unit>>(
             "Accueil" to { home() }, "Proclamateurs" to { listScreen() }, "Rapports" to { rapportsScreen() },
             "Documents" to { documentsScreen() }, "Réglages" to { reglagesScreen() }
         )
+        val largeurs = listOf(1f, 1.35f, 1f, 1.15f, 1f)
         for ((i, item) in items.withIndex()) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, dp(2))
+                minimumHeight = dp(56)
                 setOnClickListener { haptic(this); tab = i; item.second() }
             }
             val ic = NavIcon(this, i)
-            val lb = TextView(this).apply { text = item.first; textSize = 10.5f; gravity = Gravity.CENTER; maxLines = 1 }
-            navIcons.add(ic); navLabels.add(lb)
-            col.addView(ic, LinearLayout.LayoutParams(dp(26), dp(26)))
-            col.addView(lb, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
-            nav.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            val pastille = android.widget.FrameLayout(this)
+            pastille.addView(ic, android.widget.FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            val lb = TextView(this).apply { text = item.first; setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11.5f); gravity = Gravity.CENTER; maxLines = 1 }
+            navIcons.add(ic); navLabels.add(lb); navPills.add(pastille)
+            col.addView(pastille, LinearLayout.LayoutParams(dp(52), dp(32)))
+            col.addView(lb, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+            nav.addView(col, LinearLayout.LayoutParams(0, -2, largeurs[i]))
         }
         root.addView(header)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -363,10 +374,11 @@ class MainActivity : AppCompatActivity() {
 
     internal fun screen(
         title: String, back: (() -> Unit)?, refresh: (() -> Unit)? = null,
+        racine: Boolean = false, sous: String? = null,
         build: (LinearLayout) -> Unit
     ) {
         titleView.text = title
-        backView.visibility = if (back != null) View.VISIBLE else View.GONE
+        backView.visibility = if (back != null && !racine) View.VISIBLE else View.GONE
         backAction = back
         again = refresh
         content.removeAllViews()
@@ -377,12 +389,15 @@ class MainActivity : AppCompatActivity() {
         val ready = s.loggedIn() && s.assembleeId.isNotEmpty()
         if (actionView.visibility != View.VISIBLE) syncView.visibility = if (ready) View.VISIBLE else View.GONE
         header.visibility = if (back == null && !s.loggedIn()) View.GONE else View.VISIBLE
-        subView.text = if (back == null && ready) s.assembleeNom else ""
+        val accueil = ready && title == "Tableau de bord"
+        logoView.visibility = if (accueil) View.VISIBLE else View.GONE
+        subView.text = sous ?: if (back == null && ready) s.assembleeNom else ""
         subView.visibility = if (subView.text.isEmpty()) View.GONE else View.VISIBLE
         nav.visibility = if (ready) View.VISIBLE else View.GONE
         for (i in navIcons.indices) {
             val on = i == tab
             navIcons[i].tint = if (on) Ui.G else Ui.GREY
+            navPills[i].background = if (on) bg(Ui.GL, 16) else null
             navLabels[i].setTextColor(if (on) Ui.G else Ui.GREY)
             navLabels[i].setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
@@ -394,7 +409,7 @@ class MainActivity : AppCompatActivity() {
         color: Int = ink, top: Int = 0
     ): TextView {
         val v = TextView(this)
-        v.text = t; v.textSize = size; v.setTextColor(color)
+        v.text = t; v.textSize = size + 1f; v.setTextColor(color)
         if (bold) v.setTypeface(null, Typeface.BOLD)
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.topMargin = dp(top)
@@ -407,7 +422,7 @@ class MainActivity : AppCompatActivity() {
         onClick: () -> Unit
     ): MaterialButton {
         val b = MaterialButton(this)
-        b.text = t; b.isAllCaps = false; b.textSize = 15f
+        b.text = t; b.isAllCaps = false; b.textSize = 16f
         b.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         b.cornerRadius = dp(14); b.insetTop = 0; b.insetBottom = 0; b.minimumHeight = dp(52)
         b.stateListAnimator = null; b.elevation = 0f
@@ -428,9 +443,8 @@ class MainActivity : AppCompatActivity() {
     internal fun card(p: LinearLayout, top: Int = 10): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = bg(Ui.CARD, 18)
-        c.elevation = dp(2).toFloat()
-        c.setPadding(dp(16), dp(14), dp(16), dp(14))
+        c.background = bg(Ui.CARD, 20, Ui.LINE)
+        c.setPadding(dp(16), dp(16), dp(16), dp(16))
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.topMargin = dp(top)
         p.addView(c, lp)
@@ -444,7 +458,7 @@ class MainActivity : AppCompatActivity() {
     ): EditText {
         val til = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle)
         til.hint = hint
-        til.setBoxCornerRadii(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat())
+        til.setBoxCornerRadii(dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat(), dp(14).toFloat())
         til.boxBackgroundColor = Ui.CARD
         til.setBoxStrokeColorStateList(android.content.res.ColorStateList.valueOf(Ui.G))
         val et = TextInputEditText(til.context)
@@ -483,13 +497,13 @@ class MainActivity : AppCompatActivity() {
         p: LinearLayout, label: String, options: List<String>, sel: Int,
         sections: Map<Int, String> = emptyMap(), badges: List<String>? = null, alertes: Set<Int> = emptySet()
     ): Spinner {
-        text(p, label, 12f, color = grey, top = 10)
+        text(p, label, 13f, color = grey, top = 10)
         val sp = SheetSpinner(this)
         sp.titre = label; sp.sections = sections; sp.badges = badges; sp.alertes = alertes
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, options)
         sp.setSelection(sel.coerceIn(0, maxOf(0, options.size - 1)))
         val box = LinearLayout(this)
-        box.background = bg(Ui.CARD, 12, Ui.LINE)
+        box.background = bg(Ui.CARD, 14, Ui.LINE)
         box.setPadding(dp(6), 0, dp(6), 0)
         box.addView(sp, LinearLayout.LayoutParams(-1, dp(50)))
         p.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
@@ -789,31 +803,49 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Annuler", null).show()
     }
 
+    /** Panneau « Filtrer et trier » ouvert ou fermé sur la liste des proclamateurs. */
+    internal var panneauFiltres = false
+
     internal fun listScreen() {
         tab = 1
-        screen("Proclamateurs", { home() }, refresh = { if (titleView.text == "Proclamateurs") listScreen() }) { c ->
-            if (s.canWrite()) button(c, "+ Ajouter un proclamateur", true, 0) { ficheScreen(null) }
-            button(c, "Nouveaux proclamateurs et premier rapport", false, 6) { nouveauxScreen() }
+        val nbMembres = db.all("proclamateurs").count { it.str("statut") == "membre" }
+        screen("Proclamateurs", { home() }, refresh = { if (titleView.text == "Proclamateurs") listScreen() }, racine = true, sous = "$nbMembres membres") { c ->
             val search = field(c, "Rechercher un nom", fQuery, InputType.TYPE_CLASS_TEXT)
+            val panneau = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val barre = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            var bascule: TextView? = null
+            bascule = button(barre, if (panneauFiltres) "Filtrer et trier  ▴" else "Filtrer et trier  ▾", false, 0) {
+                panneauFiltres = !panneauFiltres
+                panneau.visibility = if (panneauFiltres) View.VISIBLE else View.GONE
+                bascule?.text = if (panneauFiltres) "Filtrer et trier  ▴" else "Filtrer et trier  ▾"
+            }
+            (bascule.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f }
+            if (s.canWrite()) {
+                val ajout = button(barre, "+ Ajouter", true, 0) { ficheScreen(null) }
+                (ajout.layoutParams as LinearLayout.LayoutParams).apply { width = ViewGroup.LayoutParams.WRAP_CONTENT; leftMargin = dp(8) }
+            }
+            c.addView(barre, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            panneau.visibility = if (panneauFiltres) View.VISIBLE else View.GONE
+            c.addView(panneau, LinearLayout.LayoutParams(-1, -2))
             val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
             val gIds = listOf("") + groupes.map { it.str("id") }
             val gNames = listOf("Tous les groupes") + groupes.map { groupName(it.str("id")) }
-            val sg = spinner(c, "Groupe", gNames, gIds.indexOf(fGroupe).coerceAtLeast(0))
+            val sg = spinner(panneau, "Groupe", gNames, gIds.indexOf(fGroupe).coerceAtLeast(0))
             val stKeys = filtres.keys.toList()
             val bookN = Book(db); val tousN = db.all("proclamateurs"); val refN = currentMonthIso()
             val nombres = stKeys.map { appliquerFiltre(it, tousN, bookN, refN).size }
             val verifier = setOf("sans_rapport", "sans_groupe", "sans_tel", "sans_sexe")
-            val ss = spinner(c, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0),
+            val ss = spinner(panneau, "Afficher", filtres.values.toList(), stKeys.indexOf(fStatut).coerceAtLeast(0),
                 sections = mapOf(
                     stKeys.indexOf("membres") to "Général", stKeys.indexOf("sans_rapport") to "À vérifier",
                     stKeys.indexOf("baptises") to "Statut et service", stKeys.indexOf("hommes") to "Genre"),
                 badges = nombres.map { it.toString() },
                 alertes = stKeys.indices.filter { stKeys[it] in verifier && nombres[it] > 0 }.toSet())
             val triKeys = tris.keys.toList()
-            val st = spinner(c, "Présenter par", tris.values.toList(), triKeys.indexOf(fTri).coerceAtLeast(0))
+            val st = spinner(panneau, "Présenter par", tris.values.toList(), triKeys.indexOf(fTri).coerceAtLeast(0))
             val perso = filtresPerso()
             if (perso.isNotEmpty()) {
-                val sp = spinner(c, "Mes filtres enregistrés", listOf("— choisir —") + perso.map { it.str("nom") }, 0)
+                val sp = spinner(panneau, "Mes filtres enregistrés", listOf("— choisir —") + perso.map { it.str("nom") }, 0)
                 sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                     override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                         if (pos > 0) { val f = perso[pos - 1]; fStatut = f.str("statut"); fGroupe = f.str("groupe"); fTri = f.str("tri"); listScreen() }
@@ -821,7 +853,8 @@ class MainActivity : AppCompatActivity() {
                     override fun onNothingSelected(p: AdapterView<*>?) {}
                 }
             }
-            button(c, "Enregistrer ce filtre sous un nom", false, 6) { enregistrerFiltre() }
+            button(panneau, "Enregistrer ce filtre sous un nom", false, 6) { enregistrerFiltre() }
+            button(c, "Nouveaux proclamateurs et premier rapport", false, 8) { nouveauxScreen() }
             val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(listBox, LinearLayout.LayoutParams(-1, -2))
 
@@ -911,13 +944,31 @@ class MainActivity : AppCompatActivity() {
         }
         val ro = !s.canWrite()
         screen(if (existing == null) "Nouveau proclamateur" else nomComplet(o), { listScreen() }) { c ->
+            // --- en-tête de la fiche
+            var actionsContact: LinearLayout? = null
+            if (existing != null) {
+                val tete = card(c, 0)
+                val ligne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                ligne.addView(avatar(o, 68), LinearLayout.LayoutParams(dp(68), dp(68)).apply { rightMargin = dp(14) })
+                val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(TextView(this).apply { text = nomComplet(o); textSize = 19f; setTextColor(ink); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+                val puces = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (p in profilChips(o)) chip(puces, p.first, p.second, p.third)
+                groupName(o.str("groupe_id")).takeIf { it.isNotBlank() }?.let { chip(puces, it, Ui.BLUE_L, Ui.BLUE) }
+                col.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(puces) },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+                ligne.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                tete.addView(ligne)
+                actionsContact = tete
+            }
             // --- identité
-            if (!ro) blocPhoto(c, o)
-            val nom = field(c, "Nom *", o.str("nom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
-            val (cl, cr) = colonnes(c)
+            val bodyI = section(c, "Identité", "", true)
+            if (!ro) blocPhoto(bodyI, o)
+            val nom = field(bodyI, "Nom *", o.str("nom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+            val (cl, cr) = colonnes(bodyI)
             val postnom = field(cl, "Postnom", o.str("postnom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
             val prenom = field(cr, "Prénom", o.str("prenom"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
-            val (sl, sr) = colonnes(c)
+            val (sl, sr) = colonnes(bodyI)
             val sexeKeys = Labels.sexes.keys.toList()
             val sexe = spinner(sl, "Sexe", Labels.sexes.values.toList(), sexeKeys.indexOf(o.str("sexe")).coerceAtLeast(0))
             val groupes = db.all("groupes").sortedBy { it.optInt("numero", 9999) }
@@ -958,7 +1009,7 @@ class MainActivity : AppCompatActivity() {
             // --- contacts
             val bodyC = section(c, "Contacts", listOf(o.str("telephone"), o.str("adresse")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Aucun contact" }, false)
             val tel = field(bodyC, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
-            boutonsContact(bodyC, tel)
+            boutonsContact(actionsContact ?: bodyC, tel)
             val mail = field(bodyC, "E-mail", o.str("email"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val adr = field(bodyC, "Adresse", o.str("adresse"))
             val urg = field(bodyC, "Personne à contacter en cas d'urgence", o.str("contact_urgence"))
@@ -1083,8 +1134,8 @@ class MainActivity : AppCompatActivity() {
         val k = card(p, 12)
         val head = LinearLayout(this); head.orientation = LinearLayout.HORIZONTAL; head.gravity = Gravity.CENTER_VERTICAL
         val col = LinearLayout(this); col.orientation = LinearLayout.VERTICAL
-        col.addView(TextView(this).apply { text = titre; textSize = 15f; setTextColor(Ui.G); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
-        if (resume.isNotBlank()) col.addView(TextView(this).apply { text = resume; textSize = 12f; setTextColor(Ui.GREY); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        col.addView(TextView(this).apply { text = titre; textSize = 17f; setTextColor(Ui.INK); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) })
+        if (resume.isNotBlank()) col.addView(TextView(this).apply { text = resume; textSize = 13.5f; setTextColor(Ui.GREY); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         head.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         val arrow = TextView(this).apply { text = if (ouvert) "⌃" else "⌄"; textSize = 20f; setTextColor(Ui.GREY) }
         head.addView(arrow)
@@ -1225,14 +1276,21 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ rapports du mois (saisie S-4)
 
-    internal var seulementManquants = false
+    /** Onglet de l'écran Rapports : 0 à saisir, 1 reçus, 2 tous. */
+    internal var filtreRapports = 0
+
+    /** Barre de progression (pourcentage des rapports saisis). */
+    private fun jauge(pct: Int): View {
+        val fond = LinearLayout(this).apply { background = bg(Ui.SOFT, 5); weightSum = 100f }
+        fond.addView(View(this).apply { background = bg(Ui.G, 5) }, LinearLayout.LayoutParams(0, -1, pct.coerceIn(0, 100).toFloat()))
+        return fond
+    }
 
     internal fun monthBar(c: LinearLayout, onChange: () -> Unit) {
         val r = LinearLayout(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = bg(Ui.CARD, 16)
-        r.elevation = dp(2).toFloat()
+        r.background = bg(Ui.CARD, 16, Ui.LINE)
         val prev = TextView(this).apply { text = "‹"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Ui.G) }
         val next = TextView(this).apply { text = "›"; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Ui.G) }
         val label = TextView(this).apply {
@@ -1262,19 +1320,23 @@ class MainActivity : AppCompatActivity() {
 
     internal fun rapportsScreen() {
         tab = 2
-        screen("Rapports du mois", { home() }, refresh = { if (titleView.text == "Rapports du mois") rapportsScreen() }) { c ->
+        screen("Rapports", { home() }, refresh = { if (titleView.text == "Rapports") rapportsScreen() }, racine = true, sous = Labels.moisLong(moisCourant)) { c ->
             monthBar(c) { rapportsScreen() }
             val book = Book(db)
             val actifs = book.membresDu(moisCourant)
             val remis = actifs.count { book.aRapport(it.str("id"), moisCourant) }
-            text(c, "$remis rapport(s) enregistré(s) sur ${actifs.size} proclamateur(s)", 14f, color = grey, top = 4)
-            if (s.canWriteRapports() && actifs.size > remis) button(c, "Saisie rapide : un par un (${actifs.size - remis} à faire)", true, 10) { saisieRapide() }
-            if (remis > 0 && s.canWrite()) button(c, "S-4 de tous les rapports du mois (PDF)", false, 6) { exportS4Tous(moisCourant) }
+            val reste = actifs.size - remis
+            val resume = card(c, 6)
+            val haut = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            haut.addView(TextView(this).apply { text = "$remis sur ${actifs.size}"; textSize = 24f; setTextColor(ink); setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD)) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            haut.addView(TextView(this).apply { text = if (reste == 0) "Tout est saisi" else "$reste à saisir"; textSize = 15f; setTextColor(if (reste == 0) Ui.BLUE else Ui.AMBER_T) })
+            resume.addView(haut)
+            resume.addView(jauge(if (actifs.isEmpty()) 0 else remis * 100 / actifs.size), LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(10) })
+            if (s.canWriteRapports() && reste > 0) button(resume, "Saisie rapide, un par un", true, 12) { saisieRapide() }
             val search = field(c, "Rechercher un nom", rQuery, InputType.TYPE_CLASS_TEXT)
-            val sw = Switch(this)
-            sw.text = "Voir seulement les rapports manquants"
-            sw.isChecked = seulementManquants
-            c.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            val onglets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            c.addView(onglets, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             c.addView(box, LinearLayout.LayoutParams(-1, -2))
             fun sansAccent(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
@@ -1285,7 +1347,8 @@ class MainActivity : AppCompatActivity() {
                 for (p in actifs) {
                     val pid = p.str("id")
                     val r = book.rapport(pid, moisCourant)
-                    if (seulementManquants && r != null) continue
+                    if (filtreRapports == 0 && r != null) continue
+                    if (filtreRapports == 1 && r == null) continue
                     if (q.isNotEmpty() && !sansAccent(nomComplet(p) + " " + p.str("prenom") + " " + p.str("nom")).contains(q)) continue
                     n++
                     val sub = when {
@@ -1303,14 +1366,29 @@ class MainActivity : AppCompatActivity() {
                     val badge = if (r != null) Triple("Reçu", Ui.GL, Ui.G) else Triple("À saisir", Ui.AMBER_L, Ui.AMBER_T)
                     personRow(box, p, sub, emptyList(), badge) { rapportEdit(pid, moisCourant, { rapportsScreen() }) }
                 }
-                if (n == 0) vide(box, if (q.isNotEmpty()) "🔍" else "✓", if (q.isNotEmpty()) "Aucun nom ne correspond" else "Tout est à jour", if (q.isNotEmpty()) "« $rQuery »" else "Tous les rapports du mois sont saisis.")
+                if (n == 0) vide(box, if (q.isNotEmpty()) "🔍" else "✓", if (q.isNotEmpty()) "Aucun nom ne correspond" else "Tout est à jour", if (q.isNotEmpty()) "« $rQuery »" else if (filtreRapports == 1) "Aucun rapport reçu pour ce mois." else "Tous les rapports du mois sont saisis.")
+                if (remis > 0 && s.canWrite()) button(box, "S-4 de tous les rapports du mois (PDF)", false, 12) { exportS4Tous(moisCourant) }
             }
             search.addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(e: android.text.Editable?) { rQuery = e?.toString() ?: ""; render() }
                 override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
                 override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
             })
-            sw.setOnCheckedChangeListener { _, v -> seulementManquants = v; render() }
+            fun dessinerOnglets() {
+                onglets.removeAllViews()
+                val libelles = listOf("À saisir $reste", "Reçus $remis", "Tous")
+                for ((i, lib) in libelles.withIndex()) {
+                    val actif = i == filtreRapports
+                    onglets.addView(TextView(this).apply {
+                        text = lib; textSize = 15f; gravity = Gravity.CENTER
+                        setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+                        setTextColor(if (actif) Color.WHITE else ink)
+                        background = if (actif) bg(Ui.G, 22) else bg(Ui.CARD, 22, Ui.LINE)
+                        setOnClickListener { haptic(this); filtreRapports = i; dessinerOnglets(); render() }
+                    }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (i > 0) leftMargin = dp(8) })
+                }
+            }
+            dessinerOnglets()
             render()
         }
     }
@@ -1340,7 +1418,22 @@ class MainActivity : AppCompatActivity() {
             sw.isChecked = o.optBoolean("a_participe", true)
             sw.isEnabled = !ro
             c.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            val cours = field(c, "Cours bibliques", if (o.optInt("cours_bibliques") == 0) "" else o.optInt("cours_bibliques").toString(), InputType.TYPE_CLASS_NUMBER)
+            val compteur = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            c.addView(compteur, LinearLayout.LayoutParams(-1, -2))
+            val zone = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val cours = field(zone, "Cours bibliques", if (o.optInt("cours_bibliques") == 0) "" else o.optInt("cours_bibliques").toString(), InputType.TYPE_CLASS_NUMBER)
+            fun pas(signe: String, delta: Int, description: String) = TextView(this).apply {
+                text = signe; textSize = 28f; gravity = Gravity.CENTER; setTextColor(Ui.G); background = bg(Ui.GL, 18)
+                contentDescription = description
+                setOnClickListener {
+                    haptic(this)
+                    val n = maxOf(0, (cours.text.toString().toIntOrNull() ?: 0) + delta)
+                    cours.setText(if (n == 0) "" else n.toString())
+                }
+            }
+            if (!ro) compteur.addView(pas("−", -1, "Retirer un cours"), LinearLayout.LayoutParams(dp(56), dp(56)).apply { topMargin = dp(10); rightMargin = dp(10) })
+            compteur.addView(zone, LinearLayout.LayoutParams(0, -2, 1f))
+            if (!ro) compteur.addView(pas("+", 1, "Ajouter un cours"), LinearLayout.LayoutParams(dp(56), dp(56)).apply { topMargin = dp(10); leftMargin = dp(10) })
             val aux = Switch(this)
             aux.text = "Pionnier auxiliaire ce mois-ci"
             aux.isChecked = o.optBoolean("pionnier_auxiliaire")

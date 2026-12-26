@@ -356,13 +356,13 @@ object Ui {
     fun apply(d: Boolean) {
         dark = d
         if (!d) {
-            G = c("#1250A8"); GD = c("#08347C"); GL = c("#E3ECF8"); AMBER = c("#D9962B"); AMBER_L = c("#FBEFD5"); AMBER_T = c("#8A5A0E")
-            BLUE = c("#1F9D8B"); BLUE_L = c("#DDF3EF"); BG = c("#F1F4F9"); CARD = c("#FFFFFF"); INK = c("#131C2E"); GREY = c("#5F6B80")
-            LINE = c("#E0E6F0"); RED = c("#B3261E"); SOFT = c("#ECEFF5")
+            G = c("#1250A8"); GD = c("#0A2F6E"); GL = c("#E5EEFB"); AMBER = c("#D9962B"); AMBER_L = c("#FEF3D7"); AMBER_T = c("#7A4F07")
+            BLUE = c("#127A58"); BLUE_L = c("#DDF3E9"); BG = c("#F2F4F8"); CARD = c("#FFFFFF"); INK = c("#0F172A"); GREY = c("#4B5568")
+            LINE = c("#E2E8F0"); RED = c("#B3261E"); SOFT = c("#E8ECF3")
         } else {
-            G = c("#3C78D8"); GD = c("#0B1F44"); GL = c("#1D2B47"); AMBER = c("#E0A43A"); AMBER_L = c("#3A2D14"); AMBER_T = c("#F0C066")
-            BLUE = c("#35B8A4"); BLUE_L = c("#15332F"); BG = c("#0E1420"); CARD = c("#172033"); INK = c("#E8EDF7"); GREY = c("#9AA7BD")
-            LINE = c("#26324A"); RED = c("#F2B8B5"); SOFT = c("#202B42")
+            G = c("#3F80E4"); GD = c("#000000"); GL = c("#14233D"); AMBER = c("#F0B44C"); AMBER_L = c("#2A200C"); AMBER_T = c("#F7CD85")
+            BLUE = c("#5FD3A6"); BLUE_L = c("#0E2A20"); BG = c("#000000"); CARD = c("#101216"); INK = c("#F4F6FA"); GREY = c("#A9B2C3")
+            LINE = c("#232833"); RED = c("#F2B8B5"); SOFT = c("#1C212B")
         }
     }
     init { apply(false) }
@@ -422,11 +422,13 @@ class NavIcon(ctx: Context, private val kind: Int) : View(ctx) {
                 c.drawLine(9 * u, 14 * u, 17 * u, 14 * u, p)
                 c.drawLine(9 * u, 18 * u, 13 * u, 18 * u, p)
             }
-            3 -> { // documents / analyses
-                c.drawLine(5 * u, 22 * u, 21 * u, 22 * u, p)
-                c.drawRoundRect(RectF(6 * u, 13 * u, 10 * u, 22 * u), 1 * u, 1 * u, p)
-                c.drawRoundRect(RectF(11 * u, 7 * u, 15 * u, 22 * u), 1 * u, 1 * u, p)
-                c.drawRoundRect(RectF(16 * u, 3 * u, 20 * u, 22 * u), 1 * u, 1 * u, p)
+            3 -> { // documents
+                val path = android.graphics.Path()
+                path.moveTo(7 * u, 3 * u); path.lineTo(15 * u, 3 * u); path.lineTo(20 * u, 8 * u); path.lineTo(20 * u, 23 * u)
+                path.lineTo(7 * u, 23 * u); path.close()
+                path.moveTo(15 * u, 3 * u); path.lineTo(15 * u, 8 * u); path.lineTo(20 * u, 8 * u)
+                c.drawPath(path, p)
+                c.drawLine(10.5f * u, 14 * u, 16.5f * u, 14 * u, p); c.drawLine(10.5f * u, 18 * u, 16.5f * u, 18 * u, p)
             }
             else -> { // réglages
                 for ((i, y) in listOf(7f, 13f, 19f).withIndex()) {
