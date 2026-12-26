@@ -139,6 +139,7 @@ class BrouillonsTest {
         val b = lancer()
         assertNotEquals("Jean KABILA", b.titleView.text.toString())
         b.ficheScreen(pid); repos()
+        assertTrue(bouton(b.content, "Effacer cette saisie") != null)
         assertEquals("0999", champ(b.content, "Téléphone").text.toString())
     }
 

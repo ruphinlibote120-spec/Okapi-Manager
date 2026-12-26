@@ -175,7 +175,9 @@ class Brouillons(private val act: MainActivity) {
 
     /** L'écran va être remplacé : le brouillon reste, mais l'application n'y reviendra pas d'elle-même. */
     fun quitterEcran() {
-        val f = ecran ?: return
+        val f = ecran
+        precedent = null
+        if (f == null) return
         ecrireBrouillon(f)
         precedent = f.cle to (f.bandeau != null)
         ecran = null
