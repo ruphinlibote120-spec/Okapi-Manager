@@ -141,7 +141,8 @@ private fun MainActivity.restaurer(id: String) {
             api.upsert("sauvegardes", JSONArray().put(JSONObject().put("assemblee_id", s.assembleeId).put("type", "avant-restauration").put("nb", nb0).put("contenu", tables0)))
             val tables = api.select("sauvegardes", "select=contenu&id=eq.$id").getJSONObject(0).getJSONObject("contenu")
             var changes = 0
-            for (t in Db.TABLES) {
+            // Les comptes ne sont jamais restaurés : ils ont leur propre historique et ne s'effacent pas.
+            for (t in Db.TABLES - "comptes") {
                 val arr = tables.optJSONArray(t) ?: JSONArray()
                 val snap = HashSet<String>()
                 for (i in 0 until arr.length()) {

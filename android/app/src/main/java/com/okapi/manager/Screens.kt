@@ -157,6 +157,7 @@ internal fun MainActivity.dashboardScreen() {
         }
         boutonRecherche(c)
         carteConflits(c)
+        if (accesComptes()) button(c, "💰 Comptes de l'assemblée", false, 0) { comptesScreen() }
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
         val m = moisCourant
@@ -733,7 +734,10 @@ internal fun MainActivity.visiteScreen(id: String) {
 internal fun MainActivity.documentsScreen() {
     tab = 3
     screen("Documents", null, refresh = { if (titleView.text == "Documents") documentsScreen() }) { c ->
-        if (s.role == "surveillant") { vide(c, "🔒", "Réservé au secrétaire", "Les formulaires de l'assemblée ne sont pas accessibles aux surveillants de groupe."); return@screen }
+        if (s.role == "surveillant") {
+            if (accesComptes()) button(c, "Comptes de l'assemblée", true, 0) { comptesScreen() }
+            vide(c, "🔒", "Réservé au secrétaire", "Les formulaires de l'assemblée ne sont pas accessibles aux surveillants de groupe."); return@screen
+        }
         text(c, "Rapports et formulaires de l'assemblée, calculés d'après les fiches saisies.", 13f, color = grey, top = 0)
         fun hub(title: String, code: String, sub: String, go: () -> Unit) {
             val k = card(c, 10)
@@ -750,6 +754,7 @@ internal fun MainActivity.documentsScreen() {
             k.addView(row)
             k.setOnClickListener { go() }
         }
+        if (accesComptes()) hub("Comptes", "💰", "S-24, S-26, TO-62, S-30, audit") { comptesScreen() }
         hub("Assistance aux réunions", "S-88", "Nombre de réunions et assistance de chaque mois") { reunionsScreen() }
         hub("Rapport mensuel", "S-1", "Activité de prédication et assistance de l'assemblée") { s1Screen() }
         hub("Analyse annuelle", "S-10", "Actifs, inactifs, moyennes, territoires") { s10Screen() }
