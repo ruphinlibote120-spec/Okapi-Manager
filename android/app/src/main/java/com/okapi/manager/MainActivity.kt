@@ -620,24 +620,8 @@ class MainActivity : AppCompatActivity() {
             val err = text(c, msg ?: "", 14f, color = Ui.RED, top = 4)
             val k1 = card(c, 12)
             text(k1, "Rejoindre une assemblée", 17f, true)
-            text(k1, "Saisissez le code d'invitation donné par votre administrateur.", 13f, color = grey, top = 2)
-            val nom1 = field(k1, "Votre nom (affiché aux autres)", "")
-            val code = field(k1, "Code d'invitation", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
-            button(k1, "Rejoindre", true, 10) {
-                val cd = code.text.toString().trim()
-                if (cd.isEmpty()) { err.text = "Entrez le code d'invitation."; return@button }
-                err.text = "Vérification…"
-                Thread {
-                    try {
-                        api.rpc("utiliser_invitation", JSONObject().put("p_code", cd).put("p_nom_affiche", nom1.text.toString().trim()))
-                        bg { afterLogin() }
-                    } catch (x: ApiError) {
-                        bg { err.text = x.message }
-                    } catch (x: Exception) {
-                        bg { err.text = "Pas de connexion Internet." }
-                    }
-                }.start()
-            }
+            text(k1, "Utilisez le code d'accès personnel donné par votre administrateur, sur l'écran de connexion, avec votre nom complet.", 13f, color = grey, top = 2)
+            button(k1, "J'ai un code d'accès", true, 10) { logout() }
             val k2 = card(c, 14)
             text(k2, "Créer une nouvelle assemblée", 17f, true)
             text(k2, "Vous en serez l'administrateur et pourrez inviter les autres.", 13f, color = grey, top = 2)
@@ -1590,18 +1574,24 @@ class MainActivity : AppCompatActivity() {
 
     internal fun inviteDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val gens = Book(db).membres
+        if (gens.isEmpty()) { toast("Aucun proclamateur dans la liste."); return }
+        val qui = spinner(box, "Pour qui ?", listOf("Choisir la personne…") + gens.map { nomComplet(it) }, 0)
         val ch = choixRoles(box, listOf("lecteur"))
-        AlertDialog.Builder(this).setTitle("Inviter quelqu'un").setView(box)
+        AlertDialog.Builder(this).setTitle("Inviter quelqu'un").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Générer le code") { _, _ ->
+                val choisi = gens.getOrNull(qui.selectedItemPosition - 1)
+                if (choisi == null) { toast("Choisissez la personne qui recevra le code."); return@setPositiveButton }
                 val err = ch.erreur()
                 if (err != null) { toast(err); return@setPositiveButton }
                 val roles = ch.roles(); val grp = ch.groupe()
                 Thread {
                     try {
                         val j = JSONObject().put("p_assemblee", s.assembleeId).put("p_roles", JSONArray(roles))
+                            .put("p_proclamateur", choisi.getString("id"))
                         if (grp != null) j.put("p_groupe", grp)
                         val code = api.rpc("creer_invitation_roles", j).trim().trim('"')
-                        bg { showCode(code) }
+                        bg { showCode(code, nomComplet(choisi)) }
                     } catch (x: Exception) {
                         bg { toast(x.message ?: "Impossible de générer le code (connexion requise).") }
                     }
@@ -1610,11 +1600,11 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Annuler", null).show()
     }
 
-    internal fun showCode(code: String) {
-        val texte = "Okapi Manager – code d'accès : $code\n\n1) Touchez ce lien pour télécharger l'application (le téléchargement démarre tout de suite) : ${Config.LIEN_APP}\n2) Installez-la, ouvrez-la, puis entrez ce code et votre nom complet (prénom, nom, postnom).\nLe code est valable 7 jours et ne marche qu'une seule fois."
+    internal fun showCode(code: String, nom: String) {
+        val texte = "Okapi Manager – code d'accès : $code\n\n1) Touchez ce lien pour télécharger l'application (le téléchargement démarre tout de suite) : ${Config.LIEN_APP}\n2) Installez-la, ouvrez-la, puis entrez ce code et votre nom complet (prénom, nom, postnom).\nLe code est valable 7 jours et ne marche qu'une seule fois, pour $nom seulement."
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         text(box, code, 30f, true, Ui.G, 6).gravity = Gravity.CENTER
-        text(box, "Valable 7 jours, utilisable une seule fois. La personne ouvre l'application, entre ce code et son nom complet : son accès est relié à sa fiche automatiquement.", 13f, color = grey, top = 8)
+        text(box, "Réservé à $nom. Valable 7 jours, utilisable une seule fois. La personne ouvre l'application, entre ce code et son nom complet : son accès est relié à sa fiche automatiquement.", 13f, color = grey, top = 8)
         val dlg = AlertDialog.Builder(this).setTitle("Code d'accès").setView(box)
             .setNegativeButton("Fermer", null).create()
         button(box, "Envoyer par WhatsApp", true, 14) {
@@ -1652,9 +1642,10 @@ class MainActivity : AppCompatActivity() {
                     try {
                         if (membre == null) {
                             val j = JSONObject().put("p_assemblee", s.assembleeId).put("p_roles", JSONArray(roles))
+                                .put("p_proclamateur", proclamateurId)
                             if (grp != null) j.put("p_groupe", grp)
                             val code = api.rpc("creer_invitation_roles", j).trim().trim('"')
-                            bg { showCode(code) }
+                            bg { showCode(code, nom) }
                         } else {
                             val j = JSONObject().put("p_membre", membre.getString("id")).put("p_roles", JSONArray(roles))
                             if (grp != null) j.put("p_groupe", grp)

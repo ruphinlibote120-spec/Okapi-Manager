@@ -99,8 +99,8 @@ class Session(ctx: Context) {
     var terrNon: Int get() = p.getInt("t_non", -1); set(v) = p.edit().putInt("t_non", v).apply()
     var aide: String get() = p.getString("aide", "") ?: ""; set(v) = p.edit().putString("aide", v).apply()
     var lastSync: Long get() = p.getLong("last_sync", 0L); set(v) = p.edit().putLong("last_sync", v).apply()
-    fun cursor(t: String): String = p.getString("c2_$t", "") ?: ""
-    fun setCursor(t: String, v: String) = p.edit().putString("c2_$t", v).apply()
+    fun cursor(t: String): String = p.getString("c3_$t", "") ?: ""
+    fun setCursor(t: String, v: String) = p.edit().putString("c3_$t", v).apply()
     fun loggedIn() = access.isNotEmpty() && userId.isNotEmpty()
     fun canWrite() = role == "admin" || role == "secretaire"
     fun canWriteRapports() = canWrite() || role == "surveillant"
@@ -392,6 +392,9 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
         java.time.OffsetDateTime.parse(remote).isAfter(java.time.OffsetDateTime.parse(base))
     } catch (e: Exception) { remote > base }
 
+    /** Modifications que le serveur refuse : (table, id) -> raison. Elles restent sur le téléphone. */
+    val refusees = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, String>()
+
     /** Récupère seulement certaines tables (rappels en arrière-plan). Les erreurs sont ignorées. */
     fun rafraichir(tables: List<String>) {
         synchronized(lock) {
@@ -404,10 +407,12 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
         if (!s.loggedIn() || s.assembleeId.isEmpty()) return null
         try {
             conflicts.clear()
+            refusees.clear()
             for (t in Db.TABLES) push(t)
             for (t in Db.TABLES) pull(t)
             s.lastSync = System.currentTimeMillis()
-            null
+            if (refusees.isEmpty()) null
+            else "${refusees.size} modification(s) refusée(s) par le serveur : voir Réglages."
         } catch (e: ApiError) {
             e.message
         } catch (e: java.io.IOException) {
@@ -428,7 +433,7 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
             val ids = chunk.joinToString(",") { it.getString("id") }
             val got = api.select(t, "select=*&id=in.($ids)")
             for (i in 0 until got.length()) remote[got.getJSONObject(i).getString("id")] = got.getJSONObject(i)
-            val arr = JSONArray()
+            val arr = ArrayList<JSONObject>()
             for (r in chunk) {
                 val rem = remote[r.getString("id")]
                 if (rem != null && !sameRow(r, rem)) {
@@ -439,29 +444,54 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
                 }
                 val c = JSONObject(r.toString())
                 c.remove("updated_at"); c.remove("updated_by")
-                arr.put(c)
+                arr.add(c)
             }
-            if (arr.length() == 0) continue
-            val back = api.upsert(t, arr)
+            envoyer(t, arr)
+        }
+    }
+
+    /** Envoie un paquet ; s'il est refusé, envoie ligne par ligne pour isoler celle qui bloque. */
+    private fun envoyer(t: String, lignes: List<JSONObject>) {
+        if (lignes.isEmpty()) return
+        // On ne clôture pas un mois dont une opération n'a pas pu partir.
+        if (t == "comptes" && lignes.size == 1 && lignes[0].optString("type") == "mois" &&
+            refusees.keys.any { it.first == "comptes" }
+        ) {
+            refusees[t to lignes[0].getString("id")] = "Clôture en attente : une opération du mois a été refusée."
+            return
+        }
+        try {
+            val back = api.upsert(t, JSONArray(lignes))
             for (i in 0 until back.length()) db.save(t, back.getJSONObject(i), false)
+        } catch (e: ApiError) {
+            // Seul un refus portant sur les données est isolé ; le reste (session, serveur) arrête la synchronisation.
+            if (e.code !in listOf(400, 403, 409, 422)) throw e
+            if (lignes.size == 1) refusees[t to lignes[0].getString("id")] = e.message ?: "Refusée par le serveur"
+            else for (l in lignes) envoyer(t, listOf(l))
         }
     }
 
     private fun pull(t: String) {
+        // Le repère est le couple (horodatage, id) : des lignes enregistrées au même instant ne sont jamais sautées.
+        var cur = s.cursor(t)
+        val page = if (t == "comptes_pieces") 10 else 1000
         while (true) {
-            val cur = s.cursor(t)
-            val page = if (t == "comptes_pieces") 10 else 1000
-            var q = "select=*&assemblee_id=eq.${s.assembleeId}&order=updated_at.asc&limit=$page"
-            if (cur.isNotEmpty()) q += "&updated_at=gt.${api.enc(cur)}"
+            var q = "select=*&assemblee_id=eq.${s.assembleeId}&order=updated_at.asc,id.asc&limit=$page"
+            if (cur.isNotEmpty()) {
+                val quand = cur.substringBefore('|')
+                val id = cur.substringAfter('|')
+                q += "&or=" + api.enc("(updated_at.gt.\"$quand\",and(updated_at.eq.\"$quand\",id.gt.$id))")
+            }
             val rows = api.select(t, q)
-            var max = cur
             for (i in 0 until rows.length()) {
                 val o = rows.getJSONObject(i)
                 if (!db.isDirty(t, o.getString("id"))) db.save(t, o, false)
-                val u = o.optString("updated_at")
-                if (u > max) max = u
             }
-            if (max != cur) s.setCursor(t, max)
+            if (rows.length() > 0) {
+                val dernier = rows.getJSONObject(rows.length() - 1)
+                cur = dernier.getString("updated_at") + "|" + dernier.getString("id")
+                s.setCursor(t, cur)
+            }
             if (rows.length() < page) break
         }
     }

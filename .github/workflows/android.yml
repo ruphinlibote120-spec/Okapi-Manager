@@ -1,13 +1,18 @@
 name: Build Okapi Manager APK
 
+# main : compile, signe avec la nouvelle clé, essaie la mise à jour sur émulateur, puis publie.
+# ci/** : mêmes essais avec une clé jetable, sans publication.
 on:
   push:
-    branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
+    branches: [main, 'ci/**']
+    paths: ['android/**', '.github/workflows/android.yml', '.github/essai-mise-a-jour.sh']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
 
 jobs:
   build:
@@ -42,8 +47,118 @@ jobs:
           msg="${msg//$'\r'/'%0D'}"
           echo "::error title=Gradle errors::$msg"
 
-      - name: Prepare APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk OkapiManager.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-compile
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  # Ce travail seul peut obtenir la clé : il n'exécute ni Gradle ni action de tiers.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-compile
+
+      - name: Signer avec la nouvelle clé (rotation)
+        env:
+          CLE_URL: https://yzrfgvvncxnzdomcgrcs.supabase.co/functions/v1/okapi-cle-signature
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/cle"; mkdir -p "$dir"
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          creer() {
+            export NEWPASS=$(openssl rand -hex 24)
+            echo "::add-mask::$NEWPASS"
+            keytool -genkeypair -keystore "$dir/new.p12" -storetype PKCS12 -alias okapi2 -keyalg RSA -keysize 4096 \
+              -validity 12000 -dname "CN=Okapi Manager" -storepass:env NEWPASS -keypass:env NEWPASS
+          }
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            jeton=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=okapi-signature" | jq -r .value)
+            echo "::add-mask::$jeton"
+            statut=$(curl -sS -o "$dir/rep.json" -w '%{http_code}' -H "Authorization: Bearer $jeton" "$CLE_URL")
+            if [ "$statut" = "404" ]; then
+              creer
+              base64 -w0 "$dir/new.p12" > "$dir/new.b64"
+              jq -n --rawfile k "$dir/new.b64" '{keystore:$k, mot_de_passe:env.NEWPASS}' > "$dir/envoi.json"
+              statut=$(curl -sS -o "$dir/rep.json" -w '%{http_code}' -H "Authorization: Bearer $jeton" \
+                -H "Content-Type: application/json" --data-binary @"$dir/envoi.json" "$CLE_URL")
+            fi
+            # Sans la clé, on arrête : publier avec l'ancienne casserait les mises à jour.
+            [ "$statut" = "200" ] || { echo "::error::Clé indisponible (HTTP $statut)"; exit 1; }
+            export NEWPASS=$(jq -r .mot_de_passe "$dir/rep.json")
+            echo "::add-mask::$NEWPASS"
+            jq -r .keystore "$dir/rep.json" | base64 -d > "$dir/new.p12"
+          else
+            creer
+          fi
+          ancien=(--ks android/okapi.keystore --ks-key-alias okapi --ks-pass pass:okapimanager)
+          nouveau=(--ks "$dir/new.p12" --ks-key-alias okapi2 --ks-pass env:NEWPASS)
+          "$APKSIGNER" rotate --out "$dir/lignee" --old-signer "${ancien[@]}" --new-signer "${nouveau[@]}"
+          "$APKSIGNER" sign "${ancien[@]}" --next-signer "${nouveau[@]}" --lineage "$dir/lignee" \
+            --rotation-min-sdk-version 28 --out OkapiManager.apk app-release.apk
+          echo "--- certificat vu par Android 9 et plus"
+          "$APKSIGNER" verify --print-certs --min-sdk-version 28 OkapiManager.apk | grep -i "SHA-256" | tee "$dir/apres"
+          echo "--- certificat vu par Android 8"
+          "$APKSIGNER" verify --print-certs --min-sdk-version 26 --max-sdk-version 27 OkapiManager.apk | grep -i "SHA-256" | tee "$dir/avant"
+          ! cmp -s "$dir/apres" "$dir/avant" || { echo "::error::La nouvelle clé n'est pas appliquée"; exit 1; }
+          rm -rf "$dir"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-signe
+          path: OkapiManager.apk
+          if-no-files-found: error
+
+  # Installe la version publiée puis la nouvelle par-dessus : la mise à jour doit passer sans désinstaller.
+  essai:
+    needs: sign
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 34]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-signe
+
+      - name: Télécharger la version publiée
+        run: curl -sSfL -o ancienne.apk "https://github.com/${{ github.repository }}/releases/latest/download/OkapiManager.apk"
+
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          script: bash .github/essai-mise-a-jour.sh
+
+  publier:
+    needs: essai
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-signe
 
       - uses: softprops/action-gh-release@v2
         with:
@@ -51,3 +166,4 @@ jobs:
           name: Okapi Manager 1.${{ github.run_number }}
           files: OkapiManager.apk
           make_latest: true
+          target_commitish: ${{ github.sha }}

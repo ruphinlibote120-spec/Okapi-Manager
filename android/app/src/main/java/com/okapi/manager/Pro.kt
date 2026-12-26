@@ -196,7 +196,21 @@ internal fun MainActivity.journalScreen(userId: String? = null, nom: String = ""
 
 // ================================================================== conflits
 
+internal fun MainActivity.carteRefus(c: LinearLayout) {
+    val refus = sync.refusees.entries.toList()
+    if (refus.isEmpty()) return
+    val k = card(c, 10)
+    k.background = bg(Ui.AMBER_L, 14, Ui.AMBER)
+    text(k, "⚠ ${refus.size} modification(s) refusée(s) par le serveur", 15f, true, Ui.AMBER_T)
+    text(k, "Elles restent sur ce téléphone. Le reste est synchronisé.", 12.5f, color = Ui.AMBER_T, top = 2)
+    for ((cle, raison) in refus.take(8)) {
+        val ligne = db.get(cle.first, cle.second) ?: continue
+        text(k, "• ${resumeLigne(cle.first, ligne)} : ${clairErreur(raison)}", 12.5f, color = Ui.AMBER_T, top = 4)
+    }
+}
+
 internal fun MainActivity.carteConflits(c: LinearLayout) {
+    carteRefus(c)
     val n = sync.conflicts.size
     if (n == 0) return
     val k = card(c, 10)
