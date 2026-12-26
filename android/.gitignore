@@ -4,3 +4,6 @@ app/build/
 local.properties
 *.iml
 .idea/
+
+# La liste des proclamateurs (données personnelles) ne doit jamais revenir dans le dépôt public.
+app/src/main/assets/import.json
