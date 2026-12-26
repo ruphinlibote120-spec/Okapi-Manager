@@ -106,6 +106,7 @@ class Session(ctx: Context) {
     fun canWrite() = role == "admin" || role == "secretaire"
     fun canWriteRapports() = canWrite() || role == "surveillant"
     var groupeId: String get() = p.getString("gid", "") ?: ""; set(v) = p.edit().putString("gid", v).apply()
+    var proclamateurId: String get() = p.getString("pid", "") ?: ""; set(v) = p.edit().putString("pid", v).apply()
     var proprio: Boolean get() = p.getBoolean("proprio", false); set(v) = p.edit().putBoolean("proprio", v).apply()
     var devPass: String get() = p.getString("devpass", "") ?: ""; set(v) = p.edit().putString("devpass", v).apply()
     fun isAdmin() = role == "admin"
@@ -123,9 +124,9 @@ fun sameRow(a: JSONObject, b: JSONObject): Boolean {
     }
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 3) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 4) {
     companion object {
-        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences")
+        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "comptes")
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -345,13 +346,14 @@ class Api(private val s: Session) {
     fun loadMembership(): Boolean {
         val r = select(
             "membres_app",
-            "select=assemblee_id,role,groupe_id,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale,cree_par)&user_id=eq.${s.userId}&limit=1"
+            "select=assemblee_id,role,groupe_id,proclamateur_id,assemblees(nom,ville,province,numero,territoires_total,territoires_non_travailles,accepte_aide_filiale,cree_par)&user_id=eq.${s.userId}&limit=1"
         )
         if (r.length() == 0) return false
         val m = r.getJSONObject(0)
         s.assembleeId = m.getString("assemblee_id")
         s.role = m.getString("role")
         s.groupeId = m.str("groupe_id")
+        s.proclamateurId = m.str("proclamateur_id")
         val a = m.optJSONObject("assemblees")
         s.proprio = a != null && a.optString("cree_par") == s.userId
         s.assembleeNom = a?.optString("nom") ?: ""
@@ -410,7 +412,8 @@ class Sync(private val db: Db, private val s: Session, private val api: Api) {
     }
 
     private fun push(t: String) {
-        val rows = db.dirtyRows(t)
+        // Comptes : la clôture d'un mois part après ses opérations, sinon le serveur refuserait leurs dernières modifications.
+        val rows = db.dirtyRows(t).sortedBy { it.optString("type") == "mois" }
         if (rows.isEmpty()) return
         for (chunk in rows.chunked(100)) {
             val remote = HashMap<String, JSONObject>()
