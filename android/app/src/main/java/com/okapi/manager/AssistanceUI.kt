@@ -18,6 +18,10 @@ private fun particulieres(db: Db) = db.all("semaines_particulieres").associate {
 internal fun assistanceEnRetard(db: Db): List<Assistance.Semaine> =
     Assistance.enRetard(LocalDate.now(), saisiesFaites(db), particulieres(db))
 
+/** Ce que la notification de 18 h doit annoncer aujourd'hui. */
+internal fun assistanceANotifier(db: Db): List<Assistance.Semaine> =
+    Assistance.aNotifier(LocalDate.now(), saisiesFaites(db), particulieres(db))
+
 private fun nomType(t: String) = if (t == "weekend") "réunion de week-end" else "réunion de semaine"
 private fun nomSemaine(l: LocalDate) = "Semaine du ${jjmmaaaa(l.toString())}"
 private val NOMS_JOURS = listOf("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")

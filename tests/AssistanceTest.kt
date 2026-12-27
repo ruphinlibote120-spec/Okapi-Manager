@@ -45,5 +45,19 @@ fun main() {
     eq("autre assemblée sans nom", "Indiquez le nom de l'autre assemblée.", Assistance.erreur("semaine_speciale_autre", "  ", "annulee", "inchange"))
     eq("rien ne change", "Indiquez ce qui change : un nouveau jour, ou « N'a pas lieu ».", Assistance.erreur("memorial", "", "inchange", "inchange"))
     eq("saisie correcte", null, Assistance.erreur("semaine_speciale_autre", "Tshopo", "inchange", "2026-12-26"))
+    // Rappel de 18 h : le mardi et le samedi pour la semaine en cours, les autres jours pour les retards
+    fun note(jour: String, saisies: List<Pair<String, String>> = emptyList(), part: Map<String, Changement> = emptyMap()) =
+        Assistance.aNotifier(d(jour), saisies, part).map { it.lundi.toString() to it.manque }
+    val fait = listOf("2026-12-22" to "semaine", "2026-12-26" to "weekend")
+    eq("mardi : la semaine en cours, et les retards", listOf("2026-12-28" to deux, "2026-12-21" to deux), note("2026-12-29"))
+    eq("samedi : la semaine en cours", listOf("2027-01-04" to deux), note("2027-01-09", listOf("2026-12-22" to "semaine", "2026-12-26" to "weekend", "2026-12-29" to "semaine", "2027-01-02" to "weekend")))
+    eq("samedi : la semaine déjà saisie n'est pas redemandée", listOf("2026-12-28" to listOf("weekend")), note("2027-01-02", fait + ("2026-12-29" to "semaine")))
+    eq("mardi : tout est saisi, pas de rappel", emptyList<Pair<String, List<String>>>(), note("2026-12-22", listOf("2026-12-21" to "semaine", "2026-12-21" to "weekend")))
+    eq("mardi : réunion annulée non citée", listOf("2026-12-21" to listOf("weekend")), note("2026-12-22", part = ch("annulee", "inchange")))
+    eq("lundi : rien sans retard", emptyList<Pair<String, List<String>>>(), note("2026-12-28", fait))
+    eq("lundi : les retards restent", listOf("2026-12-21" to deux), note("2026-12-28"))
+    eq("avant le début", emptyList<Pair<String, List<String>>>(), note("2026-12-15"))
+    eq("jours de rappel", listOf(true, false, true), listOf("2026-12-29", "2026-12-30", "2027-01-02").map { Assistance.jourDeRappel(d(it)) })
+
     if (echecs == 0) println("AssistanceTest : tout est bon") else { println("$echecs échec(s)"); kotlin.system.exitProcess(1) }
 }

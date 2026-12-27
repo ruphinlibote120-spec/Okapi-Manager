@@ -51,6 +51,7 @@ internal val NOTES: List<Pair<Int, List<String>>> = listOf(
         "La fiche et les réglages des comptes affichent les titres et les responsables, sans les modifier."
     ),
     37 to listOf(
+        "Rappel automatique le mardi et le samedi à 18 h : une notification vous demande de saisir l'assistance de la semaine.",
         "Changement de réunion : deux motifs de plus, notre semaine spéciale et la semaine spéciale d'une autre assemblée (à nommer). Le Mémorial est proposé toute l'année.",
         "Pour chaque réunion, indiquez son nouveau jour ou « N'a pas lieu » : une réunion qui n'a pas lieu n'est pas demandée.",
         "Un changement enregistré peut être modifié ou annulé."

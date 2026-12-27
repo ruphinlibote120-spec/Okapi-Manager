@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import java.time.LocalDate
 import java.util.Calendar
 
 /** Rappels : début de mois (rapports à recueillir) et veille de la date limite du S-10 (20 septembre). */
@@ -46,15 +47,16 @@ class Reminder : BroadcastReceiver() {
                     // Une saisie faite sur un autre téléphone doit compter : on actualise sans bloquer plus de 7 secondes.
                     val maj = Thread { Sync(db, s, Api(s)).rafraichir(listOf("presences", "semaines_particulieres")) }
                     maj.start(); maj.join(7000)
-                    val retard = assistanceEnRetard(db)
-                    if (retard.isNotEmpty()) {
+                    val aSaisir = assistanceANotifier(db)
+                    if (aSaisir.isNotEmpty()) {
                         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("assistance", "Assistance aux réunions", NotificationManager.IMPORTANCE_HIGH))
                         val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java).putExtra("ecran", "assistance").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
                             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                        val texte = resumeRetard(retard)
+                        val texte = resumeRetard(aSaisir)
+                        val titre = if (Assistance.jourDeRappel(LocalDate.now())) "Pensez à saisir l'assistance" else "Assistance à saisir"
                         val n = NotificationCompat.Builder(ctx, "assistance").setSmallIcon(android.R.drawable.ic_popup_reminder)
-                            .setContentTitle("Assistance à saisir").setContentText(texte)
+                            .setContentTitle(titre).setContentText(texte)
                             .setStyle(NotificationCompat.BigTextStyle().bigText(texte)).setContentIntent(open).setAutoCancel(true).build()
                         try { nm.notify(30, n) } catch (_: SecurityException) {}
                     }
@@ -79,10 +81,12 @@ object Notify {
         val (t, kind) = if (mois.before(s10)) mois to "mois" else s10 to "s10"
         val pi = PendingIntent.getBroadcast(ctx, 7, Intent(ctx, Reminder::class.java).putExtra("kind", kind), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         am.set(AlarmManager.RTC, t.timeInMillis, pi)
-        // Assistance aux réunions : contrôle chaque jour à 18 h.
+        // Assistance aux réunions : à 18 h pile. Rappel le mardi et le samedi, les retards les autres jours.
         val soir = at(now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).apply { set(Calendar.HOUR_OF_DAY, 18) }
         if (!soir.after(now)) soir.add(Calendar.DAY_OF_MONTH, 1)
         val pa = PendingIntent.getBroadcast(ctx, 8, Intent(ctx, Reminder::class.java).putExtra("kind", "assistance"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, soir.timeInMillis, pa)
+        // Sans l'autorisation d'alarme exacte, Android peut retarder la notification de plusieurs minutes.
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, soir.timeInMillis, pa)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, soir.timeInMillis, pa)
     }
 }
