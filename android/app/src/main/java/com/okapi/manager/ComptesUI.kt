@@ -216,7 +216,7 @@ internal fun MainActivity.comptesScreen() {
 
 // ------------------------------------------------------------------ opération (S-24)
 
-private fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRANDE, retour: () -> Unit = { comptesScreen() }) {
+internal fun MainActivity.operationScreen(id: String?, typeInit: String = OFFRANDE, retour: () -> Unit = { comptesScreen() }) {
     val row = if (id == null) null else db.get("comptes", id)
     val d = row?.getJSONObject("donnees") ?: JSONObject()
     if (row != null) devise = d.optString("devise", devise)

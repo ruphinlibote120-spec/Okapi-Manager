@@ -172,6 +172,7 @@ internal fun MainActivity.dashboardScreen() {
             button(k, "Mettre à jour maintenant", true, 8) { downloadUpdate(up.second) }
         }
         carteConflits(c)
+        carteControle(c)
         monthBar(c) { dashboardScreen() }
         val book = Book(db)
         val m = moisCourant

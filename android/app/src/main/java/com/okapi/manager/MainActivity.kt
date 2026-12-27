@@ -245,6 +245,8 @@ class MainActivity : AppCompatActivity() {
     internal var moisCourant: String = previousMonth()
     internal var syncing = false
     internal var syncMessage: String? = null
+    internal var nbAControler = 0
+    internal var aCorriger: Pair<Long, String>? = null
 
     internal val green get() = Ui.G
     internal val ink get() = Ui.INK
@@ -267,6 +269,7 @@ class MainActivity : AppCompatActivity() {
         s = Session(this)
         brouillons = Brouillons(this)
         db = Db(this)
+        db.surSaisie = { saisieEnregistree(it) }
         api = Api(s)
         sync = Sync(db, s, api)
 
@@ -727,6 +730,7 @@ class MainActivity : AppCompatActivity() {
             } catch (x: Exception) {
             }
             if (!gone && err == null) err = sync.run()
+            if (!gone) compterModifications()
             bg {
                 syncing = false
                 syncView.text = "⟳"
@@ -1564,6 +1568,7 @@ class MainActivity : AppCompatActivity() {
             val sv = card(c, 12)
             text(sv, "Données et rappels", 16f, true)
             if (s.canWrite()) button(sv, "Sauvegardes dans le cloud", false, 8) { sauvegardesScreen() }
+            if (s.proprio) button(sv, "Modifications à contrôler", false, 6) { modificationsScreen() }
             if (s.canWrite()) button(sv, "Journal des modifications", false, 6) { journalScreen() }
             button(sv, "Contrôle des données", false, 6) { controleScreen() }
             button(sv, "Envoyer un rapport de problème", false, 6) { envoyerTexte("Rapport Okapi Manager", diag()) }

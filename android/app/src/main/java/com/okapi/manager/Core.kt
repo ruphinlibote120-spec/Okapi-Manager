@@ -156,7 +156,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 7) {
         }
     }
 
+    var surSaisie: ((String) -> Unit)? = null
+
     fun save(t: String, o: JSONObject, dirty: Boolean) {
+        if (dirty) surSaisie?.invoke(o.getString("id"))
         val cv = ContentValues()
         cv.put("id", o.getString("id"))
         cv.put("data", o.toString())
