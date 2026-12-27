@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
     internal var syncing = false
     internal var syncMessage: String? = null
     internal var nbAControler = 0
-    internal var aCorriger: Pair<Long, String>? = null
+    internal var aCorriger: Pair<List<Long>, Set<String>>? = null
 
     internal val green get() = Ui.G
     internal val ink get() = Ui.INK

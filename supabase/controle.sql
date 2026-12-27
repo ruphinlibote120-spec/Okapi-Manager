@@ -12,6 +12,7 @@ create table if not exists okapi.controle (
   auteur_nom text not null default '',
   avant jsonb,                       -- champs changés ; vide pour un ajout
   apres jsonb,                       -- vide pour une suppression définitive
+  contexte jsonb not null default '{}'::jsonb, -- pour réunir les écritures d'une même nomination
   statut text not null default 'en_attente' check (statut in ('en_attente','accepte','corrige','refuse')),
   created_at timestamptz not null default now(),
   decide_le timestamptz
@@ -45,7 +46,7 @@ begin
     when 'membres_app' then 'Accès de ' || coalesce(r->>'nom_affiche', pn, '?')
     when 'invitations' then 'Code d''accès pour ' || coalesce(pn,'?')
     when 'assemblees' then 'Informations de l''assemblée'
-    when 'nominations' then 'Nomination' || coalesce(' · ' || pn, '')
+    when 'nominations' then 'Nomination · ' || coalesce(pn,'?') || ' · ' || replace(coalesce(r->>'poste',''), '_', ' ')
     else t end;
 end $$;
 
@@ -80,10 +81,12 @@ begin
     end if;
 
     select nom_affiche into v_nom from okapi.membres_app where user_id = auth.uid() and assemblee_id = a limit 1;
-    insert into okapi.controle (assemblee_id, table_name, cle, action, resume, auteur, auteur_nom, avant, apres)
+    insert into okapi.controle (assemblee_id, table_name, cle, action, resume, auteur, auteur_nom, avant, apres, contexte)
       values (a, TG_TABLE_NAME, case when TG_TABLE_NAME = 'invitations' then r->>'code' else r->>'id' end,
               act, coalesce(okapi.controle_resume(TG_TABLE_NAME, r), TG_TABLE_NAME), auth.uid(),
-              coalesce(nullif(v_nom, ''), auth.jwt() ->> 'email', ''), av, ap);
+              coalesce(nullif(v_nom, ''), auth.jwt() ->> 'email', ''), av, ap,
+              jsonb_strip_nulls(jsonb_build_object('poste', r->>'poste', 'proclamateur_id', r->>'proclamateur_id',
+                'groupe_id', r->>'groupe_id', 'type', r->>'type')));
   exception when others then
     -- le contrôle ne doit jamais empêcher un enregistrement
     raise warning 'controle : %', sqlerrm;
@@ -152,6 +155,23 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Plusieurs écritures d'une même action (une nomination) : tout ou rien, de la plus récente à la plus ancienne.
+create or replace function okapi.decider_controles(p_ids bigint[], p_decision text, p_forcer boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare i bigint; r jsonb; stop jsonb;
+begin
+  begin
+    for i in select x from unnest(p_ids) x order by x desc loop
+      r := okapi.decider_controle(i, p_decision, p_forcer);
+      if not (r->>'ok')::boolean then stop := r; raise exception using errcode = 'P0100'; end if;
+    end loop;
+  exception when sqlstate 'P0100' then
+    perform set_config('okapi.sans_controle', '', true);
+    return stop;
+  end;
+  return jsonb_build_object('ok', true);
+end $$;
+
 create or replace function okapi.accepter_controles(p_ids bigint[]) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n integer;
@@ -163,8 +183,9 @@ begin
 end $$;
 
 revoke execute on function okapi.decider_controle(bigint, text, boolean), okapi.accepter_controles(bigint[]),
-  okapi.controle_resume(text, jsonb), okapi.controler() from public, anon;
-grant execute on function okapi.decider_controle(bigint, text, boolean), okapi.accepter_controles(bigint[]) to authenticated;
+  okapi.decider_controles(bigint[], text, boolean), okapi.controle_resume(text, jsonb), okapi.controler() from public, anon;
+grant execute on function okapi.decider_controle(bigint, text, boolean), okapi.decider_controles(bigint[], text, boolean),
+  okapi.accepter_controles(bigint[]) to authenticated;
 
 do $$
 declare t text;

@@ -25,7 +25,8 @@ private val nomsChamps = mapOf(
     "territoires_non_travailles" to "Territoires non travaillés", "accepte_aide_filiale" to "Accepte l'aide",
     "montant" to "Montant", "libelle" to "Libellé", "devise" to "Devise", "date" to "Date", "clos" to "Mois clos",
     "prepose" to "Préposé aux comptes", "detenteur" to "Détenteur", "suppleant" to "Suppléant",
-    "auditeur" to "Auditeur", "secretaire" to "Secrétaire", "solde_max" to "Solde maximum", "plafond" to "Plafond"
+    "auditeur" to "Auditeur", "secretaire" to "Secrétaire", "solde_max" to "Solde maximum", "plafond" to "Plafond",
+    "poste" to "Poste", "debut" to "Début", "fin" to "Fin", "note" to "Note"
 )
 
 internal fun nomChamp(k: String): String = nomsChamps[k] ?: k.replace('_', ' ').replaceFirstChar { it.uppercase() }
@@ -45,6 +46,7 @@ private fun MainActivity.valeurLisible(k: String, v: Any?): String {
         "esperance" -> return Labels.esperances[t] ?: t
         "sexe" -> return Labels.sexes[t] ?: t
         "role", "roles" -> return Labels.roles[t] ?: t
+        "poste" -> return Poste.parCode(t)?.titre ?: t
     }
     if (t.length == 36 && t.count { it == '-' } == 4) {
         db.get("proclamateurs", t)?.let { return nomComplet(it) }
@@ -131,28 +133,75 @@ internal fun MainActivity.listeModifications(box: LinearLayout, rows: JSONArray)
             appelControle { api.rpc("accepter_controles", JSONObject().put("p_ids", tous)) }
         }
     }
-    for (i in 0 until rows.length()) {
-        val m = rows.getJSONObject(i)
+    for (groupe in regrouper((0 until rows.length()).map { rows.getJSONObject(it) })) {
+        // La carte porte le nom de la nomination, ou de la seule écriture.
+        val m = groupe.first()
         val k = card(box, 8)
         text(k, m.str("resume"), 15f, true)
         text(k, "${m.str("action").replaceFirstChar { it.uppercase() }} par ${m.str("auteur_nom").ifBlank { "—" }} · ${heureLocale(m.str("created_at"))}", 12f, color = grey, top = 2)
-        for (ligne in detailModification(m).take(12)) text(k, ligne, 13f, top = 4)
-        val id = m.getLong("id")
-        button(k, "Accepter", true, 10) { appelControle { decider(id, "accepte") } }
-        if (corrigeable(m)) button(k, "Corriger", false, 6) { corriger(m) }
+        for ((n, x) in groupe.withIndex()) {
+            if (n > 0) text(k, x.str("resume"), 13f, true, top = 8)
+            for (ligne in detailModification(x).take(12)) text(k, ligne, 13f, top = 4)
+        }
+        val ids = JSONArray()
+        for (x in groupe) ids.put(x.getLong("id"))
+        button(k, "Accepter", true, 10) { appelControle { decider(ids, "accepte") } }
+        if (corrigeable(m)) button(k, "Corriger", false, 6) { corriger(groupe) }
         button(k, "Refuser", false, 6) {
-            val effet = when (m.str("action")) {
+            val effet = if (m.str("table_name") == "nominations") "La situation d'avant cette nomination reviendra."
+            else when (m.str("action")) {
                 "ajouté" -> "Cet ajout sera retiré."
                 "supprimé" -> "L'élément supprimé sera rétabli."
                 else -> "Les anciennes valeurs reviendront."
             }
-            confirm("Refuser cette modification ? $effet", "Refuser") { refuser(m, false) }
+            confirm("Refuser cette modification ? $effet", "Refuser") { refuser(ids, false) }
         }
     }
 }
 
-private fun MainActivity.decider(id: Long, decision: String, forcer: Boolean = false): String =
-    api.rpc("decider_controle", JSONObject().put("p_id", id).put("p_decision", decision).put("p_forcer", forcer))
+private val postesDesComptes = setOf("prepose", "detenteur", "suppleant", "auditeur", "secretaire")
+private val champsDeNomination = setOf("privilege", "service", "service_histo")
+
+private fun instant(m: JSONObject): Long = try {
+    java.time.OffsetDateTime.parse(m.str("created_at")).toEpochSecond()
+} catch (_: Exception) { 0L }
+
+/**
+ * Une nomination écrit à plusieurs endroits (historique, fiche, réglages des comptes) : ces écritures de la même
+ * personne, envoyées dans les deux mêmes minutes, forment une seule carte. Le reste garde une carte par écriture.
+ */
+internal fun regrouper(lignes: List<JSONObject>): List<List<JSONObject>> {
+    val prises = HashSet<Long>()
+    val groupes = ArrayList<Pair<Long, List<JSONObject>>>()
+    fun ctx(m: JSONObject, k: String) = m.optJSONObject("contexte")?.optString(k).orEmpty()
+    for (n in lignes.filter { it.str("table_name") == "nominations" }.sortedBy { it.str("action") != "ajouté" }) {
+        if (!prises.add(n.getLong("id"))) continue
+        val g = arrayListOf(n)
+        var avant = 0
+        while (avant != g.size) {
+            avant = g.size
+            val postes = g.map { ctx(it, "poste") }.filter { it.isNotEmpty() }.toSet()
+            val gens = g.map { ctx(it, "proclamateur_id") }.filter { it.isNotEmpty() }.toSet()
+            for (x in lignes) {
+                if (x.getLong("id") in prises || x.str("auteur") != n.str("auteur") || kotlin.math.abs(instant(x) - instant(n)) > 120) continue
+                val lie = when (x.str("table_name")) {
+                    "nominations" -> (ctx(x, "poste") in postes && ctx(x, "groupe_id") == ctx(n, "groupe_id")) || ctx(x, "proclamateur_id") in gens
+                    "proclamateurs" -> x.str("cle") in gens && x.optJSONObject("avant") != null &&
+                        x.optJSONObject("apres")?.keys()?.asSequence()?.all { it in champsDeNomination } == true
+                    "comptes" -> ctx(x, "type") == "reglages" && postes.any { it in postesDesComptes }
+                    else -> false
+                }
+                if (lie) { g.add(x); prises.add(x.getLong("id")) }
+            }
+        }
+        groupes.add(g.maxOf { it.getLong("id") } to g)
+    }
+    for (m in lignes) if (m.getLong("id") !in prises) groupes.add(m.getLong("id") to listOf(m))
+    return groupes.sortedByDescending { it.first }.map { it.second }
+}
+
+private fun MainActivity.decider(ids: JSONArray, decision: String, forcer: Boolean = false): String =
+    api.rpc("decider_controles", JSONObject().put("p_ids", ids).put("p_decision", decision).put("p_forcer", forcer))
 
 /** Appel au serveur hors de l'écran principal, puis actualisation. */
 private fun MainActivity.appelControle(appel: () -> Unit) {
@@ -166,19 +215,19 @@ private fun MainActivity.appelControle(appel: () -> Unit) {
     }.start()
 }
 
-private fun MainActivity.refuser(m: JSONObject, forcer: Boolean) {
+private fun MainActivity.refuser(ids: JSONArray, forcer: Boolean) {
     Thread {
         var err: String? = null
         var rechange: JSONArray? = null
         try {
-            val r = JSONObject(decider(m.getLong("id"), "refuse", forcer))
+            val r = JSONObject(decider(ids, "refuse", forcer))
             if (!r.optBoolean("ok")) rechange = r.optJSONArray("rechange")
         } catch (x: Exception) { err = x.message }
         bg {
             val champs = rechange
             if (champs != null) {
                 val noms = (0 until champs.length()).joinToString(", ") { nomChamp(champs.getString(it)) }
-                confirm("Changé à nouveau depuis : $noms. Revenir quand même à l'ancienne valeur ?", "Refuser quand même") { refuser(m, true) }
+                confirm("Changé à nouveau depuis : $noms. Revenir quand même à l'ancienne valeur ?", "Refuser quand même") { refuser(ids, true) }
             } else {
                 if (err != null) toast(clairErreur(err)) else toast("Modification refusée.")
                 if (titleView.text == TITRE) modificationsScreen()
@@ -188,12 +237,13 @@ private fun MainActivity.refuser(m: JSONObject, forcer: Boolean) {
     }.start()
 }
 
-private val tablesAvecFormulaire = setOf("proclamateurs", "rapports", "groupes", "visites", "presences", "comptes", "semaines_particulieres")
+private val tablesAvecFormulaire = setOf("proclamateurs", "rapports", "groupes", "visites", "presences", "comptes", "semaines_particulieres", "nominations")
 
 private fun corrigeable(m: JSONObject) = m.str("table_name") in tablesAvecFormulaire && m.str("action") != "supprimé"
 
 /** Ouvre le formulaire habituel ; l'enregistrement du propriétaire marque la modification « corrigée ». */
-private fun MainActivity.corriger(m: JSONObject) {
+private fun MainActivity.corriger(groupe: List<JSONObject>) {
+    val m = groupe.first()
     val t = m.str("table_name")
     val cle = m.str("cle")
     Thread {
@@ -201,7 +251,7 @@ private fun MainActivity.corriger(m: JSONObject) {
         bg {
             val o = db.get(t, cle)?.takeIf { it.isNull("deleted_at") }
             if (o == null) { toast("Élément introuvable. Vérifiez la connexion, puis réessayez."); return@bg }
-            aCorriger = m.getLong("id") to cle
+            aCorriger = groupe.map { it.getLong("id") } to groupe.map { it.str("cle") }.toSet()
             when (t) {
                 "proclamateurs" -> ficheScreen(cle)
                 "rapports" -> rapportEdit(o.str("proclamateur_id"), o.str("mois"), { modificationsScreen() })
@@ -209,18 +259,19 @@ private fun MainActivity.corriger(m: JSONObject) {
                 "visites" -> visiteScreen(cle)
                 "presences" -> { reunionsScreen(); presenceDialog(o) }
                 "comptes" -> if (o.str("type") == "operation") operationScreen(cle, retour = { modificationsScreen() }) else comptesScreen()
+                "nominations" -> Poste.parCode(o.str("poste"))?.let { posteScreen(it, o.str("groupe_id")) } ?: nominationsScreen()
                 else -> reunionsScreen()
             }
         }
     }.start()
 }
 
-/** Appelé à chaque enregistrement local : si c'est l'élément à corriger, la modification est close. */
+/** Appelé à chaque enregistrement local : si c'est un élément à corriger, la modification est close. */
 internal fun MainActivity.saisieEnregistree(cle: String) {
-    val (id, attendu) = aCorriger ?: return
-    if (cle != attendu) return
+    val (ids, cles) = aCorriger ?: return
+    if (cle !in cles) return
     aCorriger = null
     Thread {
-        try { decider(id, "corrige"); compterModifications() } catch (_: Exception) {}
+        try { decider(JSONArray(ids), "corrige"); compterModifications() } catch (_: Exception) {}
     }.start()
 }
