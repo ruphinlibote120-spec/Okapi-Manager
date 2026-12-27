@@ -86,4 +86,19 @@ object Assistance {
         semaines(today, saisies, particulieres).map { s ->
             Semaine(s.lundi, s.aSaisir.filter { !today.isBefore(echeance(s, it)) }, s.changement)
         }.filter { it.manque.isNotEmpty() }
+
+    /** Le rappel demandé : le mardi et le samedi. */
+    fun jourDeRappel(d: LocalDate) = d.dayOfWeek == DayOfWeek.TUESDAY || d.dayOfWeek == DayOfWeek.SATURDAY
+
+    /**
+     * Ce que la notification de 18 h annonce. Le mardi et le samedi : tout ce qui reste à saisir de la semaine
+     * en cours, puis les retards. Les autres jours : les retards seulement. Vide : pas de notification.
+     */
+    fun aNotifier(today: LocalDate, saisies: List<Pair<String, String>>, particulieres: Map<String, Changement>): List<Semaine> {
+        val retard = enRetard(today, saisies, particulieres)
+        if (!jourDeRappel(today)) return retard
+        val courante = semaines(today, saisies, particulieres).firstOrNull() ?: return retard
+        return (listOf(Semaine(courante.lundi, courante.aSaisir, courante.changement)) + retard.filter { it.lundi != courante.lundi })
+            .filter { it.manque.isNotEmpty() }
+    }
 }
