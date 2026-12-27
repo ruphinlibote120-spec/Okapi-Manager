@@ -45,12 +45,11 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
-    39 to listOf(
+    42 to listOf(
+        "Contrôle des modifications (propriétaire) : « À contrôler » montre chaque changement fait par les autres, avec l'avant et l'après. Acceptez, corrigez ou refusez.",
         "Nouvelle rubrique « Nominations » (accueil) : toutes les nominations et les retraits s'y font, avec leur historique.",
         "Nouveaux postes : coordinateur, surveillant au service, surveillant de groupe et adjoint.",
-        "La fiche et les réglages des comptes affichent les titres et les responsables, sans les modifier."
-    ),
-    37 to listOf(
+        "La fiche et les réglages des comptes affichent les titres et les responsables, sans les modifier.",
         "Rappel automatique le mardi et le samedi à 18 h : une notification vous demande de saisir l'assistance de la semaine.",
         "Changement de réunion : deux motifs de plus, notre semaine spéciale et la semaine spéciale d'une autre assemblée (à nommer). Le Mémorial est proposé toute l'année.",
         "Pour chaque réunion, indiquez son nouveau jour ou « N'a pas lieu » : une réunion qui n'a pas lieu n'est pas demandée.",
