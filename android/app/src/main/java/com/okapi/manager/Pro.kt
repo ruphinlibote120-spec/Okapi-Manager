@@ -143,6 +143,8 @@ private fun MainActivity.restaurer(id: String) {
             var changes = 0
             // Les comptes ne sont jamais restaurés : ils ont leur propre historique et ne s'effacent pas.
             for (t in Db.TABLES - "comptes" - "comptes_pieces") {
+                // Une sauvegarde faite avant l'existence d'une table ne doit pas la vider.
+                if (!tables.has(t)) continue
                 val arr = tables.optJSONArray(t) ?: JSONArray()
                 val snap = HashSet<String>()
                 for (i in 0 until arr.length()) {
@@ -224,6 +226,7 @@ private fun MainActivity.resumeLigne(t: String, o: JSONObject): String = when (t
     "proclamateurs" -> nomComplet(o)
     "rapports" -> (db.get("proclamateurs", o.str("proclamateur_id"))?.let { nomComplet(it) } ?: "?") + " · " + Labels.moisLong(o.str("mois"))
     "groupes" -> "Groupe " + o.str("nom")
+    "nominations" -> "Nomination : " + (db.get("proclamateurs", o.str("proclamateur_id"))?.let { nomComplet(it) } ?: "?") + " · " + (Poste.parCode(o.str("poste"))?.titre ?: o.str("poste"))
     "presences" -> "Assistance du " + jjmmaaaa(o.str("date_reunion"))
     "semaines_particulieres" -> "Semaine particulière du " + jjmmaaaa(o.str("semaine"))
     else -> t
@@ -335,6 +338,7 @@ internal fun MainActivity.rechercheScreen() {
             Triple("Visite du responsable (S-61)", "s-61 s61 visite circonscription responsable semaine speciale") { visitesScreen() },
             Triple("Échéances à venir", "echeance calendrier date limite rappel") { echeancesScreen() },
             Triple("Archives des années", "archive annee historique comparer") { archivesScreen() },
+            Triple("Nominations", "nomination nommer retirer ancien assistant pionnier coordinateur secretaire surveillant adjoint caisse caissier compte auditeur") { nominationsScreen() },
             Triple("Contrôle des données", "controle verification erreur probleme anomalie") { controleScreen() },
             Triple("Sauvegardes", "sauvegarde restaurer copie") { sauvegardesScreen() },
             Triple("Journal des modifications", "journal historique modifications qui") { journalScreen() },

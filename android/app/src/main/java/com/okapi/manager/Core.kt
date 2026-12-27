@@ -123,9 +123,9 @@ fun sameRow(a: JSONObject, b: JSONObject): Boolean {
     }
 }
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 6) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "okapi.db", null, 7) {
     companion object {
-        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "semaines_particulieres", "comptes", "comptes_pieces")
+        val TABLES = listOf("groupes", "proclamateurs", "rapports", "reunions", "visites", "presences", "semaines_particulieres", "comptes", "comptes_pieces", "nominations")
     }
 
     override fun onCreate(db: SQLiteDatabase) {

@@ -46,10 +46,10 @@ private val CODES = listOf("W", "C", "D", "E", "F", "P", "S")
 
 // ------------------------------------------------------------------ données
 
-private fun MainActivity.idReglages() = reunionId(s.assembleeId, "comptes", "reglages")
+internal fun MainActivity.idReglages() = reunionId(s.assembleeId, "comptes", "reglages")
 private fun MainActivity.idMois(mois: String) = reunionId(s.assembleeId, mois, "mois")
 
-private fun MainActivity.reglagesComptes(): JSONObject =
+internal fun MainActivity.reglagesComptes(): JSONObject =
     db.get("comptes", idReglages())?.optJSONObject("donnees") ?: JSONObject()
 
 private fun MainActivity.donneesMois(mois: String): JSONObject =
@@ -57,7 +57,7 @@ private fun MainActivity.donneesMois(mois: String): JSONObject =
 
 private fun MainActivity.moisClos(mois: String) = donneesMois(mois).optString("clos") == "true"
 
-private fun MainActivity.enregistrerCompte(id: String, type: String, date: String, d: JSONObject, supprime: Boolean = false) {
+internal fun MainActivity.enregistrerCompte(id: String, type: String, date: String, d: JSONObject, supprime: Boolean = false) {
     val o = db.get("comptes", id) ?: JSONObject().put("id", id)
     o.put("assemblee_id", s.assembleeId).put("type", type).put("date_ref", date).put("donnees", d)
     o.put("deleted_at", if (supprime) nowIso() else JSONObject.NULL)
@@ -807,23 +807,19 @@ private fun MainActivity.reglagesComptesScreen() {
     ecranComptes("Réglages des comptes", { comptesScreen() }, { reglagesComptesScreen() }) { c ->
         val r = JSONObject(reglagesComptes().toString())
         val editer = s.canWrite()
-        val freres = db.all("proclamateurs").filter { it.str("sexe") == "M" && it.str("statut") == "membre" }.sortedBy { cleTri(it) }
-        val ids = listOf("") + freres.map { it.str("id") }
-        val noms = listOf("— à choisir —") + freres.map { nomComplet(it) }
-
         val roles = card(c, 0)
         text(roles, "Responsables des comptes", 16f, true)
         fun role(cle: String, label: String): () -> String {
-            if (!editer) { ligneMontant(roles, label, nomDe(r.optString(cle)).ifBlank { "—" }); return { r.optString(cle) } }
-            val sp = choix(roles, label, noms, maxOf(0, ids.indexOf(r.optString(cle))))
-            return { ids[sp.selectedItemPosition] }
+            ligneMontant(roles, label, nomDe(r.optString(cle)).ifBlank { "—" })
+            return { r.optString(cle) }
         }
-        val prepose = role("prepose", "Préposé aux comptes")
+        role("prepose", "Préposé aux comptes")
         val detenteur = role("detenteur", "Détenteur de la caisse")
         val suppleant = role("suppleant", "Suppléant du détenteur (choisi par le collège)")
-        val auditeur = role("auditeur", "Auditeur du trimestre (choisi par le collège)")
-        val secretaire = role("secretaire", "Secrétaire")
+        role("auditeur", "Auditeur du trimestre (choisi par le collège)")
+        role("secretaire", "Secrétaire")
         text(roles, "Le détenteur ne doit pas être un parent du préposé. Chaque responsable utilise l'application avec son propre accès (Réglages > Inviter).", 12f, color = grey, top = 8)
+        if (editer) button(roles, "Nommer dans « Nominations »", false, 8) { nominationsScreen() }
 
         val res = card(c, 12)
         text(res, "Résolution mensuelle (FC)", 16f, true)
@@ -875,14 +871,12 @@ private fun MainActivity.reglagesComptesScreen() {
             champs.forEach { it.second.isEnabled = false; it.third.isEnabled = false }
             text(c, "Seuls l'administrateur et le secrétaire modifient ces réglages.", 13f, color = grey, top = 10)
         } else setAction("Enregistrer") {
-            val precedent = trimestreDe(java.time.YearMonth.parse(trimestreDe(m).first).minusMonths(1).toString()).first
-            val dernier = db.get("comptes", reunionId(s.assembleeId, precedent, "audit"))?.optJSONObject("donnees")?.optString("auditeur")
-            val erreur = erreurRoles(prepose(), detenteur(), suppleant(), auditeur(), secretaire(), dernier)
-            if (erreur != null) { toast(erreur); return@setAction }
             val vMax = montant(max) ?: return@setAction
             val vPlafond = montant(plafond) ?: return@setAction
-            r.put("prepose", prepose()).put("detenteur", detenteur()).put("suppleant", suppleant())
-                .put("auditeur", auditeur()).put("secretaire", secretaire()).put("solde_max", vMax).put("plafond", vPlafond)
+            // Les responsables viennent des Nominations : on garde ceux enregistrés au moment de sauvegarder.
+            val actuel = reglagesComptes()
+            for (cle in listOf("prepose", "detenteur", "suppleant", "auditeur", "secretaire")) r.put(cle, actuel.optString(cle))
+            r.put("solde_max", vMax).put("plafond", vPlafond)
                 .put("ajustement", montant(prevues, true) ?: return@setAction)
             val resolutions = r.optJSONObject("resolutions") ?: JSONObject()
             if (resol != null) {

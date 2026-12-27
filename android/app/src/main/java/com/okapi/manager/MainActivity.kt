@@ -45,6 +45,11 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
+    39 to listOf(
+        "Nouvelle rubrique « Nominations » (accueil) : toutes les nominations et les retraits s'y font, avec leur historique.",
+        "Nouveaux postes : coordinateur, surveillant au service, surveillant de groupe et adjoint.",
+        "La fiche et les réglages des comptes affichent les titres et les responsables, sans les modifier."
+    ),
     37 to listOf(
         "Changement de réunion : deux motifs de plus, notre semaine spéciale et la semaine spéciale d'une autre assemblée (à nommer). Le Mémorial est proposé toute l'année.",
         "Pour chaque réunion, indiquez son nouveau jour ou « N'a pas lieu » : une réunion qui n'a pas lieu n'est pas demandée.",
@@ -1003,12 +1008,12 @@ class MainActivity : AppCompatActivity() {
                 gIds.indexOf(o.str("groupe_id")).coerceAtLeast(0))
 
             // --- service
-            val prKeys = Labels.privileges.keys.toList()
-            val seKeys = Labels.services.keys.toList()
             val bodyS = section(c, "Service et baptême", resumeService(o), true)
-            val (pl, pr) = colonnes(bodyS)
-            val priv = spinner(pl, "Ancien / assistant", Labels.privileges.values.toList(), prKeys.indexOf(o.str("privilege")).coerceAtLeast(0))
-            val serv = spinner(pr, "Pionnier permanent", Labels.services.values.toList(), seKeys.indexOf(o.str("service")).coerceAtLeast(0))
+            // Les titres et le service se donnent dans la rubrique « Nominations ».
+            text(bodyS, "Ancien / assistant : " + (Labels.privileges[o.str("privilege")]?.takeIf { o.str("privilege").isNotBlank() } ?: "Aucun"), 15f, top = 6)
+            text(bodyS, "Pionnier permanent : " + (if (o.str("service") == "pionnier_permanent") "Oui" else "Non"), 15f, top = 4)
+            if (ro) {} else if (existing == null) text(bodyS, "Enregistrez d'abord la fiche, puis nommez dans « Nominations ».", 12.5f, color = grey, top = 2)
+            else button(bodyS, "Modifier dans « Nominations »", false, 8) { nominationsScreen() }
             val (dl, dr) = colonnes(bodyS)
             val bapt = dateField(dl, "Baptême", o.str("date_bapteme"))
             val naiss = dateField(dr, "Naissance", o.str("date_naissance"))
@@ -1018,20 +1023,11 @@ class MainActivity : AppCompatActivity() {
             val refMois = currentMonthIso()
             val moisChoix = (-36..1).map { addMonths(refMois, it) }.reversed()
             val moisLabels = moisChoix.map { Labels.moisLong(it) }
-            val depuis = spinner(bodyS, if (existing == null) "Début de l'activité (compté à partir de ce mois)" else "Changement de service ou de situation : effectif à partir de",
+            val depuis = spinner(bodyS, if (existing == null) "Début de l'activité (compté à partir de ce mois)" else "Changement de situation : effectif à partir de",
                 moisLabels, moisChoix.indexOf(refMois).coerceAtLeast(0))
             val (el, er) = colonnes(bodyS)
             val esp = spinner(el, "Espérance", Labels.esperances.values.toList(), esKeys.indexOf(o.str("esperance")).coerceAtLeast(0))
             val statut = spinner(er, "Situation", Labels.statuts.values.toList(), stKeys.indexOf(o.str("statut")).coerceAtLeast(0))
-            fun appliquerSexe() {
-                if (sexeKeys[sexe.selectedItemPosition] == "F") { priv.setSelection(0); priv.isEnabled = false } else priv.isEnabled = !ro
-            }
-            appliquerSexe()
-            sexe.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { appliquerSexe() }
-                override fun onNothingSelected(p: AdapterView<*>?) {}
-            }
-
             // --- contacts
             val bodyC = section(c, "Contacts", listOf(o.str("telephone"), o.str("adresse")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Aucun contact" }, false)
             val tel = field(bodyC, "Téléphone", o.str("telephone"), InputType.TYPE_CLASS_PHONE)
@@ -1080,7 +1076,7 @@ class MainActivity : AppCompatActivity() {
 
             if (ro) {
                 for (v in listOf(nom, postnom, prenom, naiss, bapt, tel, mail, adr, urg, notes)) v.isEnabled = false
-                for (v in listOf(sexe, esp, priv, serv, groupe, statut, depuis)) v.isEnabled = false
+                for (v in listOf(sexe, esp, groupe, statut, depuis)) v.isEnabled = false
             } else {
                 setAction("Enregistrer") {
                     val n = nom.text.toString().trim()
@@ -1090,22 +1086,9 @@ class MainActivity : AppCompatActivity() {
                     put("sexe", sexeKeys[sexe.selectedItemPosition])
                     put("date_naissance", naiss.isoDate()); put("date_bapteme", bapt.isoDate())
                     o.put("esperance", esKeys[esp.selectedItemPosition])
-                    put("privilege", if (sexeKeys[sexe.selectedItemPosition] == "F") "" else prKeys[priv.selectedItemPosition])
+                    if (sexeKeys[sexe.selectedItemPosition] == "F") o.put("privilege", "")
                     val moisEff = moisChoix[depuis.selectedItemPosition]
-                    val ancienService = o.str("service").ifBlank { "aucun" }
-                    val nouveauService = seKeys[serv.selectedItemPosition]
-                    if (existing == null) {
-                        o.put("mois_debut", moisEff)
-                        if (nouveauService != "aucun") o.put("service_histo", org.json.JSONArray().put(JSONObject().put("mois", moisEff).put("service", nouveauService).put("avant", "aucun")))
-                    } else if (nouveauService != ancienService) {
-                        val h = org.json.JSONArray(o.optJSONArray("service_histo")?.toString() ?: "[]")
-                        val libre = JSONObject().put("mois", moisEff).put("service", nouveauService).put("avant", if (h.length() == 0) ancienService else h.getJSONObject(0).optString("avant", "aucun"))
-                        val out = org.json.JSONArray()
-                        for (i in 0 until h.length()) { val e = h.getJSONObject(i); if (!e.optString("mois").startsWith(moisEff.substring(0, 7))) out.put(e) }
-                        out.put(libre)
-                        o.put("service_histo", out)
-                    }
-                    o.put("service", nouveauService)
+                    if (existing == null) o.put("mois_debut", moisEff)
                     put("groupe_id", gIds[groupe.selectedItemPosition])
                     val nouveauStatut = stKeys[statut.selectedItemPosition]
                     if (nouveauStatut != "membre" && o.str("statut") == "membre") o.put("mois_fin", addMonths(moisEff, -1).let { if (existing == null) moisEff else it })

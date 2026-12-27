@@ -251,6 +251,10 @@ internal fun MainActivity.rouvrirSaisie() {
             tab = 4; reglagesScreen()
             groupDialog(if (id.isBlank()) null else db.get("groupes", id))
         }
+        "nomination" -> Poste.parCode(r.str("poste"))?.let { p ->
+            val g = r.str("groupe")
+            if (s.canWrite() && (!p.parGroupe || existe("groupes", g))) nominationScreen(p, g)
+        }
         else -> rouvrirComptes(r)
     }
 }

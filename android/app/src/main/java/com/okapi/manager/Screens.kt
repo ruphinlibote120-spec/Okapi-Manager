@@ -207,7 +207,9 @@ internal fun MainActivity.dashboardScreen() {
         val raccourcis = mutableListOf<Triple<String, String, () -> Unit>>(Triple("🔍", "Rechercher") { rechercheScreen() })
         if (accesComptes()) raccourcis.add(Triple("💰", "Comptes") { comptesScreen() })
         raccourcis.add(Triple("📅", "Assistance") { reunionsScreen() })
-        tuiles(c, raccourcis)
+        raccourcis.add(Triple("📌", "Nominations") { nominationsScreen() })
+        // À quatre, deux rangées : « Nominations » ne tient pas sur un quart d'écran.
+        for (rangee in raccourcis.chunked(if (raccourcis.size > 3) 2 else 3)) tuiles(c, rangee)
         LinearLayout(this).also { zone ->
             zone.orientation = LinearLayout.VERTICAL
             c.addView(zone, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
