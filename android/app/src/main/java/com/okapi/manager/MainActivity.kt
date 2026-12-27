@@ -45,7 +45,7 @@ import java.util.Calendar
 
 /** Nouveautés affichées au premier lancement après une mise à jour. Ajouter une entrée à chaque version. */
 internal val NOTES: List<Pair<Int, List<String>>> = listOf(
-    35 to listOf(
+    37 to listOf(
         "Changement de réunion : deux motifs de plus, notre semaine spéciale et la semaine spéciale d'une autre assemblée (à nommer). Le Mémorial est proposé toute l'année.",
         "Pour chaque réunion, indiquez son nouveau jour ou « N'a pas lieu » : une réunion qui n'a pas lieu n'est pas demandée.",
         "Un changement enregistré peut être modifié ou annulé."
