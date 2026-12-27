@@ -243,6 +243,9 @@ internal fun MainActivity.rouvrirSaisie() {
             presenceDialog(if (id.isBlank()) null else db.get("presences", id), r.str("date").takeIf { r.has("date") },
                 r.str("type").takeIf { r.has("type") }, r.str("cle").takeIf { r.has("cle") })
         }
+        "changement" -> if (s.canWrite()) runCatching { java.time.LocalDate.parse(r.str("lundi")) }.getOrNull()?.let {
+            reunionsScreen(); changementDialog(it)
+        }
         "assemblee" -> if (s.isAdmin()) assembleeDialog()
         "groupe" -> if (s.canWrite() && (id.isBlank() || existe("groupes", id))) {
             tab = 4; reglagesScreen()
